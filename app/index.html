@@ -286,8 +286,33 @@ select.inp { padding: 0 8px; }
   background: var(--card); border-bottom: 1px solid var(--line);
 }
 .timerbar .lamp { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 4px; background: var(--ok); }
-.timerbar .tt { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.timerbar .tt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; font-size: 14px; font-weight: 600; }
+.timerbar .tn, .timerbar .hin { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.timerbar .hin { font-size: 12px; font-weight: 600; color: var(--quiet); }
+.timerbar .el.still { font-size: 13px; color: var(--quiet); }
+.timerbar button.leise { background: transparent; color: var(--ink); border: 1px solid var(--line); padding: 0 14px; }
+/* Lernuhr: Farben statt Ton (bibliothekstauglich). Arbeit füllt sich ruhig, Pause ist blaugrau, Pause vorbei sanft gelb – nie rot */
+.timerbar.p-arbeit { background-image: linear-gradient(to right, var(--ok-soft) var(--anteil, 0%), transparent var(--anteil, 0%)); }
+.timerbar.p-fertig { background: var(--ok-soft); border-bottom: 3px solid var(--ok); }
+.timerbar.p-fertig .lamp { animation: uhrPuls 2.4s ease-in-out infinite; }
+.timerbar.p-fertig .hin { color: var(--ok-text); }
+.timerbar.p-pause { background: var(--priv-soft); background-image: linear-gradient(to right, rgba(102, 120, 138, 0.18) var(--anteil, 0%), transparent var(--anteil, 0%)); }
+.timerbar.p-pause .lamp { background: var(--priv); }
+.timerbar.p-ueber { background: var(--hl); }
+.timerbar.p-ueber .lamp { background: var(--hl-dot); }
+.timerbar.p-ueber .hin { color: var(--hl-text); }
+@keyframes uhrPuls { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .timerbar.p-fertig .lamp { animation: none; } }
 .timerbar .el { flex: 0 0 auto; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.arow .ankiwahl, .arow .ankioffen { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px 56px; }
+.arow .ankiz { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 0 12px 10px 56px; }
+.arow .ankik { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.arow .ankif { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .arow .ankiwahl, .arow .ankioffen, .arow .ankiz { padding-left: 12px; } }
+.frage { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); padding: 8px 10px 8px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.frage .fq { flex: 1 1 14em; min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.frage .fb { display: flex; flex-wrap: wrap; gap: 6px; }
+.frage .chipbtn.quiet { color: var(--quiet); }
 .timerbar button { flex: 0 0 auto; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 700; }
 
 .toast {
@@ -1322,6 +1347,12 @@ const DEF_CFG = {
   wdhStandard: true,
   leichterNachPause: true, // erste Woche nach einer Pause mit 75 % Platz planen
   aufgreifen: true, // große Vorhaben am letzten Tag kurz aufgreifen
+  anki: false, // tägliche Zeile „Anki“ in Heute (Anki ist der Kern der Wiederholung); neue Themen werden dann in Anki wiederholt
+  ankiAb: null, // seit wann (für „x von y erledigt“)
+  ankiMin: 30, // Minuten pro Tag, die beim Verteilen frei bleiben (nicht an freien Tagen und in Pausen)
+  ankiStapel: [], // eigene Stapel ohne Gebiet, z. B. „PÜ“
+  lernuhr: true, // Lernuhr oben zeigt die laufende Zeit (aus: nur „läuft“, ohne Zahlen)
+  pomodoro: false, pomoArbeit: 25, pomoPause: 5, pomoLang: 15, pomoRunden: 4, // Pomodoro nur mit Farben, nie mit Ton
   wdhProTag: 60 // Richtwert Wiederholung in Minuten an einem ganzen Tag (halber Tag: die Hälfte, freier Tag: nichts automatisch)
 };
 const FACTOR = { voll: 1, halb: 0.5, frei: 0 };
@@ -1341,6 +1372,10 @@ function cfg() {
   c.bloeckeProTag = Math.min(10, Math.max(1, Math.round(num(c.bloeckeProTag, DEF_CFG.bloeckeProTag))));
   ['zeitKurz', 'zeitMittel', 'zeitLang', 'bloeckeProTag', 'obergrenze', 'maxAbstand', 'pufferTag', 'planungstag', 'sicherungTage', 'wdhProTag'].forEach((k) => { c[k] = num(c[k], DEF_CFG[k]); });
   c.wdhProTag = Math.min(600, Math.max(0, Math.round(c.wdhProTag)));
+  [['pomoArbeit', 5, 180], ['pomoPause', 1, 60], ['pomoLang', 1, 90], ['pomoRunden', 2, 12]].forEach(([k, lo, hi]) => { c[k] = Math.min(hi, Math.max(lo, Math.round(num(c[k], DEF_CFG[k])))); });
+  c.anki = c.anki === true; c.ankiMin = Math.min(300, Math.max(0, Math.round(num(c.ankiMin, DEF_CFG.ankiMin))));
+  c.ankiStapel = Array.isArray(c.ankiStapel) ? c.ankiStapel.filter((x) => typeof x === 'string' && x.trim()).slice(0, 20) : [];
+  c.lernuhr = c.lernuhr !== false; c.pomodoro = c.pomodoro === true;
   c.pufferTag = Math.min(6, Math.max(-1, Math.round(c.pufferTag)));
   c.sicherungTage = Math.min(365, Math.max(0, Math.round(c.sicherungTage)));
   c.planungstag = Math.min(6, Math.max(0, Math.round(c.planungstag)));
@@ -1440,7 +1475,7 @@ function srItems() {
   const out = [];
   Object.keys(D.themen).forEach((id) => {
     const t = D.themen[id];
-    if (validSr(t.sr) && t.wiederholen !== false && effZustand(id) === 'aktiv' && hatEinheiten(id)) out.push({ ref: 't:' + id, kind: 't', id: id, titel: themaLabel(id), gebiet: topOf(id), sr: t.sr });
+    if (validSr(t.sr) && t.wiederholen !== false && t.wdhOrt !== 'anki' && effZustand(id) === 'aktiv' && hatEinheiten(id)) out.push({ ref: 't:' + id, kind: 't', id: id, titel: themaLabel(id), gebiet: topOf(id), sr: t.sr });
   });
   Object.keys(D.bloecke).forEach((id) => {
     const b = D.bloecke[id];
@@ -1647,6 +1682,8 @@ function wdhListe(date) {
 }
 const wdhMinAt = (date) => wdhListe(date).reduce((a, x) => a + num(x.min, 0), 0);
 function wdhSplit(W) { const out = {}; weekDates(W).forEach((d) => { out[d] = wdhMinAt(d); }); return out; }
+// Beim Verteilen frei gehalten: Wiederholung in der App plus Anki
+function planSplit(W) { const out = wdhSplit(W); weekDates(W).forEach((d) => { out[d] = num(out[d], 0) + ankiReserve(d); }); return out; }
 // Heute fällig, aber nicht in der Tagesliste: steht einzeln in „Noch offen“
 function wdhUeberhang(date) {
   const pz = pauseAt(date);
@@ -1731,7 +1768,66 @@ function zeitBleibt(b) {
   return { zeitFrueher: Object.assign({}, isObj(b.zeitFrueher) ? b.zeitFrueher : {}, { [b.tag]: num((b.zeitFrueher || {})[b.tag], 0) + offen }) };
 }
 function erfasstAt(date) {
-  return wdhState(date).zeit + terminZeitAt(date) + num(blockZeiten()[date], 0);
+  return wdhState(date).zeit + terminZeitAt(date) + num(blockZeiten()[date], 0) + ankiZeitAt(date);
+}
+/* ---------- Anki: tägliche Zeile, Zeit je Gebiet oder eigenem Stapel ---------- */
+// Schlüssel einer Anki-Zeit: Themen-Id eines Gebiets oder „#Name“ für einen eigenen Stapel
+const ankiState = (date) => { const a = (D.tage[date] || {}).anki; return isObj(a) ? a : {}; };
+const ankiZeiten = (date) => (isObj(ankiState(date).zeiten) ? ankiState(date).zeiten : {});
+const ankiZeitAt = (date) => Object.keys(ankiZeiten(date)).reduce((a, k) => a + num(ankiZeiten(date)[k], 0), 0);
+const ankiName = (k) => (String(k).charAt(0) === '#' ? String(k).slice(1) : (D.themen[k] ? D.themen[k].name : 'Anki'));
+// Zeile im Tag: wenn Anki eingeschaltet ist (ab dem Tag des Einschaltens) oder an dem Tag schon etwas eingetragen wurde
+const ankiAm = (date) => (cfg().anki && (!isDate(cfg().ankiAb) || date >= cfg().ankiAb)) || !!ankiState(date).erledigt || ankiZeitAt(date) > 0;
+// Frei gehaltene Minuten: nicht an freien Tagen und in Pausen (die Zeile steht dort trotzdem)
+const ankiReserve = (date) => (cfg().anki && ankiAm(date) && !pauseAt(date).frei && capH(date) > 0 ? cfg().ankiMin : 0);
+// Klausurfehler, die noch als Karte in Anki angelegt werden sollen
+function ankiOffen() {
+  const out = [];
+  klausurenListe().forEach((x) => (Array.isArray(x.fehler) ? x.fehler : []).forEach((f, i) => { if (f && f.anki && !f.ankiAm) out.push({ kl: x.id, i: i, text: f.text, titel: x.titel }); }));
+  return out;
+}
+
+// Erfasste Minuten je Thema (direkt zugeordnet): Blöcke mit Thema (auch über ihr Vorhaben), Wiederholungszeilen, Anki-Zeit je Gebiet
+let tzCache = null;
+function themaZeitDirekt() {
+  if (tzCache && tzCache.b === D.bloecke && tzCache.t === D.tage && tzCache.v === D.vorhaben) return tzCache.res;
+  const res = {};
+  const add = (id, m) => { if (id && m > 0 && D.themen[id]) res[id] = (res[id] || 0) + m; };
+  Object.keys(D.bloecke).forEach((k) => {
+    const b = D.bloecke[k];
+    if (b.status === 'gestrichen' && !num(b.zeit, 0)) return;
+    const v = b.vorhaben ? D.vorhaben[b.vorhaben] : null;
+    add(b.thema || b.wdhVon || (v && (v.thema || v.wdhVon)) || null, num(b.zeit, 0));
+  });
+  Object.keys(D.tage).forEach((d) => {
+    const td = D.tage[d];
+    const w = td.wdh || {};
+    if (isObj(w.zeiten)) Object.keys(w.zeiten).forEach((ref) => { const it = srByRef(ref); if (it && it.kind === 't') add(it.id, num(w.zeiten[ref], 0)); });
+    if (isObj(td.anki) && isObj(td.anki.zeiten)) Object.keys(td.anki.zeiten).forEach((g) => add(g, num(td.anki.zeiten[g], 0)));
+  });
+  tzCache = { b: D.bloecke, t: D.tage, v: D.vorhaben, res: res };
+  return res;
+}
+// Zeit eines Themas samt Unterthemen
+function themaZeit(id) { const z = themaZeitDirekt(); return [id].concat(thDesc(id)).reduce((a, k) => a + num(z[k], 0), 0); }
+// Zuletzt bearbeitet: jüngster Tag mit erfasster Zeit an diesem Thema oder einem Unterthema
+function themaZuletzt(id) {
+  const ids = new Set([id].concat(thDesc(id)));
+  let best = null;
+  const seen = (d) => { if (isDate(d) && (!best || d > best)) best = d; };
+  Object.keys(D.bloecke).forEach((k) => {
+    const b = D.bloecke[k]; const v = b.vorhaben ? D.vorhaben[b.vorhaben] : null;
+    const th = b.thema || b.wdhVon || (v && (v.thema || v.wdhVon)) || null;
+    if (!th || !ids.has(th)) return;
+    if (zeitAmTag(b) > 0 && isDate(b.tag)) seen(b.tag);
+    if (isObj(b.zeitFrueher)) Object.keys(b.zeitFrueher).forEach((d) => { if (num(b.zeitFrueher[d], 0) > 0) seen(d); });
+  });
+  Object.keys(D.tage).forEach((d) => {
+    const td = D.tage[d]; const w = td.wdh || {};
+    if (isObj(w.zeiten)) Object.keys(w.zeiten).forEach((ref) => { const it = srByRef(ref); if (it && it.kind === 't' && ids.has(it.id) && num(w.zeiten[ref], 0) > 0) seen(d); });
+    if (isObj(td.anki) && isObj(td.anki.zeiten)) Object.keys(td.anki.zeiten).forEach((g) => { if (ids.has(g) && num(td.anki.zeiten[g], 0) > 0) seen(d); });
+  });
+  return best;
 }
 
 /* ---------- Fortschritt der laufenden Woche ---------- */
@@ -1752,6 +1848,7 @@ function progress(W) {
       if (!st.heuteNicht) items.push({ day: d, done: !!st.erledigt, k: 'r' });
     });
     if (wdhPlanned(d)) items.push({ day: d, done: wdhState(d).done, k: 'w' });
+    if (ankiAm(d)) items.push({ day: d, done: !!ankiState(d).erledigt, k: 'a' });
   });
   Object.keys(D.bloecke).forEach((id) => {
     const b = D.bloecke[id];
@@ -1980,7 +2077,7 @@ function syncRest(id, announce) {
   if (!want) { if (rid && !num(D.bloecke[rid].zeit, 0)) del('bloecke', rid); return; }
   if (rid) { if (num(D.bloecke[rid].std, 0) !== rest) patch('bloecke', rid, { std: rest }); return; }
   const nid = uid('b');
-  put('bloecke', nid, { titel: b.titel, woche: b.woche || mondayOf(b.tag || today()), tag: null, gebiet: b.gebiet || null, vorhaben: b.vorhaben || null, std: rest, quelle: b.quelle || 'liste', zurueckgelegt: true, restVon: id, wdhVon: b.wdhVon || null, thema: b.wdhVon ? (b.thema || b.wdhVon) : null, status: 'offen', reihe: 0, erstellt: nowMs() });
+  put('bloecke', nid, { titel: b.titel, woche: b.woche || mondayOf(b.tag || today()), tag: null, gebiet: b.gebiet || null, vorhaben: b.vorhaben || null, std: rest, quelle: b.quelle || 'liste', zurueckgelegt: true, restVon: id, wdhVon: b.wdhVon || null, thema: b.thema || b.wdhVon || null, status: 'offen', reihe: 0, erstellt: nowMs() });
   if (announce) {
     clearTimeout(toastTimer);
     toastState = { text: 'Rest ' + fmtH(rest * 60) + ' bleibt diese Woche offen', snap: { ['bloecke/' + nid]: null, ['bloecke/' + id]: Object.assign({}, D.bloecke[id], { restAus: true }) } };
@@ -2136,6 +2233,27 @@ function setWdhVon(id, themaId) {
   if (b.wdhVon && b.wdhVon !== themaId && isObj(b.bewertung)) { unrateBlock(b); part.bewertung = null; }
   patch('bloecke', id, part);
 }
+// Thema eines Blocks nachträglich setzen oder ändern (Gebiet folgt dem Thema)
+function setBlockThema(id, th) {
+  const b = D.bloecke[id];
+  if (!b || b.wdhVon) return;
+  const part = { thema: th || null };
+  if (th) { part.gebiet = topOf(th); part.ohneThema = null; }
+  patch('bloecke', id, part);
+}
+// Nach dem Abhaken eines Blocks mit Thema: einmal fragen, ob das Thema jetzt durchgearbeitet ist
+function frageDurchNach(id) {
+  const b = D.bloecke[id];
+  const th = b && !b.wdhVon && b.status === 'erledigt' ? b.thema : null;
+  if (th && D.themen[th] && !isDate(D.themen[th].durchAm) && !thKids(th).length && effZustand(th) === 'aktiv') S.frage = { art: 'durch', id: th };
+}
+// Zuletzt benutzte Themen (für die kurze Frage nach dem Timer)
+function letzteThemen(n) {
+  const out = [];
+  Object.keys(D.bloecke).map((k) => D.bloecke[k]).filter((b) => b.thema && D.themen[b.thema]).sort((a, b) => num(b.erstellt, 0) - num(a.erstellt, 0))
+    .forEach((b) => { if (out.length < n && out.indexOf(b.thema) < 0) out.push(b.thema); });
+  return out;
+}
 function pullToday(id) {
   const t = today();
   const b = D.bloecke[id];
@@ -2183,8 +2301,11 @@ function wdhNachtragen(date) {
   patch('tage', date, { wdh: { min: liste.reduce((a, x) => a + x.min, 0), liste: liste, ausgelassen: false } });
 }
 function wZeit(id) { const p = wParse(id); const st = wdhState(p.date); return p.ref ? num(st.zeiten[p.ref], 0) : st.zeitAlt; }
+// „art:id“ am ersten Doppelpunkt trennen (eigene Anki-Stapel dürfen einen Doppelpunkt im Namen haben)
+const refSplit = (ref) => { const r = String(ref); const i = r.indexOf(':'); return i < 0 ? [r, ''] : [r.slice(0, i), r.slice(i + 1)]; };
+const zeitVon = (k, id) => (k === 'b' ? num((D.bloecke[id] || {}).zeit, 0) : k === 'a' ? num(ankiZeiten(id.slice(0, id.indexOf('~')))[id.slice(id.indexOf('~') + 1)], 0) : wZeit(id));
 function setZeit(ref, min) {
-  const [k, id] = ref.split(':');
+  const [k, id] = refSplit(ref);
   if (k === 'b') {
     const b = D.bloecke[id]; const part = { zeit: min || null };
     let ueber = b ? zeitFrueh(b) - num(min, 0) : 0;
@@ -2195,12 +2316,52 @@ function setZeit(ref, min) {
     }
     patch('bloecke', id, part); syncRest(id, true);
   }
+  else if (k === 'a') { const i = id.indexOf('~'); patch('tage', id.slice(0, i), { anki: { zeiten: { [id.slice(i + 1)]: min || null } } }); }
   else if (k === 'w') { const p = wParse(id); if (p.ref) patch('tage', p.date, { wdh: { zeiten: { [p.ref]: min || null } } }); else patch('tage', id, { wdh: { zeit: min || null } }); }
 }
 
 /* ---------- Timer: übersteht Neuladen und Gerätewechsel ---------- */
 const timerDoc = () => (D.meta.timer && D.meta.timer.laeuft ? D.meta.timer : null);
 function timerRef() { const t = timerDoc(); return t ? t.art + ':' + (t.id || '') : null; }
+// Gezählte Zeit des Timers: ohne Pausen (auch ohne die laufende)
+function gearbeitetMs(t) {
+  const n = nowMs();
+  return Math.max(0, n - num(t.start, n) - num(t.pauseMs, 0) - (t.pausiertSeit ? Math.max(0, n - num(t.pausiertSeit, n)) : 0));
+}
+// Pause der Lernuhr: Zeit hält an, der Block bleibt. War eine Pomodoro-Runde voll, gilt eine kurze oder lange Pause als Richtwert.
+function uhrPause() {
+  const t = timerDoc(); if (!t || t.pausiertSeit) return;
+  const c = cfg();
+  const voll = c.pomodoro && gearbeitetMs(t) - num(t.rundeAb, 0) >= c.pomoArbeit * 60000;
+  const nr = num(t.runde, 0) + 1;
+  patch('meta', 'timer', { pausiertSeit: nowMs(), pauseSoll: voll ? (nr % c.pomoRunden === 0 ? c.pomoLang : c.pomoPause) : null });
+}
+function uhrWeiter() {
+  const t = timerDoc(); if (!t || !t.pausiertSeit) return;
+  const n = nowMs();
+  const part = { pausiertSeit: null, pauseSoll: null, pauseMs: num(t.pauseMs, 0) + Math.max(0, n - num(t.pausiertSeit, n)) };
+  if (t.pauseSoll) { part.runde = num(t.runde, 0) + 1; part.rundeAb = gearbeitetMs(Object.assign({}, t, part)); }
+  patch('meta', 'timer', part);
+}
+// Zustand der Lernuhr für die Anzeige: Farbe (Klasse), Hinweis, Anteil für den Balken
+function uhrInfo(t) {
+  const c = cfg(); const n = nowMs();
+  const sec = Math.floor(gearbeitetMs(t) / 1000);
+  const mmss = (ms) => elapsed(Math.max(0, Math.floor(ms / 1000)));
+  if (t.pausiertSeit) {
+    const pm = Math.max(0, n - num(t.pausiertSeit, n));
+    if (t.pauseSoll) {
+      const soll = t.pauseSoll * 60000;
+      return pm >= soll ? { cls: 'p-ueber', hin: 'Pause vorbei', anteil: 1, sec: sec }
+        : { cls: 'p-pause', hin: 'Pause · noch ' + mmss(soll - pm), anteil: pm / soll, sec: sec };
+    }
+    return { cls: 'p-pause', hin: 'Pause seit ' + mmss(pm), anteil: 0, sec: sec };
+  }
+  if (!c.pomodoro) return { cls: '', hin: '', anteil: 0, sec: sec };
+  const ph = gearbeitetMs(t) - num(t.rundeAb, 0); const ziel = c.pomoArbeit * 60000;
+  if (ph >= ziel) return { cls: 'p-fertig', hin: 'Zeit für eine Pause', anteil: 1, sec: sec };
+  return { cls: 'p-arbeit', hin: 'Runde ' + (num(t.runde, 0) % c.pomoRunden + 1) + ' · noch ' + Math.ceil((ziel - ph) / 60000) + ' min', anteil: ph / ziel, sec: sec };
+}
 function startTimer(art, id, titel) {
   if (timerDoc()) stopTimer();
   put('meta', 'timer', { laeuft: true, art: art, id: id || '', titel: titel, start: nowMs(), datum: today() });
@@ -2208,12 +2369,15 @@ function startTimer(art, id, titel) {
 function stopTimer() {
   const t = timerDoc();
   if (!t) return;
-  const raw = Math.max(1, Math.round((nowMs() - num(t.start, nowMs())) / 60000));
+  const raw = Math.max(1, Math.round(gearbeitetMs(t) / 60000));
   const add = Math.min(raw, 12 * 60); // ein vergessener Timer zählt höchstens 12 h
   if (raw > add) setTimeout(() => toast('Der Timer lief über 12 h. Eingetragen sind 12 h, ändern kannst du die Zeit an der Zeile.', false), 0);
   put('meta', 'timer', { laeuft: false });
   if (t.art === 'b' && D.bloecke[t.id]) {
     patch('bloecke', t.id, { zeit: num(D.bloecke[t.id].zeit, 0) + add });
+  } else if (t.art === 'a') {
+    const i = String(t.id || '').indexOf('~'); const d = i > 0 ? t.id.slice(0, i) : (isDate(t.datum) ? t.datum : today()); const k = i > 0 ? t.id.slice(i + 1) : '#Anki';
+    patch('tage', d, { anki: { zeiten: { [k]: num(ankiZeiten(d)[k], 0) + add } } });
   } else if (t.art === 'w') {
     const p = wParse(t.id || today());
     if (p.ref) patch('tage', p.date, { wdh: { zeiten: { [p.ref]: num(wdhState(p.date).zeiten[p.ref], 0) + add } } });
@@ -2334,7 +2498,7 @@ async function submitClaude(T) {
   dropEmptyVorhaben(T);
   planBusy[T] = true; scheduleRender();
   const from = planFrom(T);
-  const split = wdhSplit(T);
+  const split = planSplit(T);
   const cap = capacity(T, split, from, true);
   const rows = planRows(T);
   let res = null; let quelle = 'regel';
@@ -2383,7 +2547,7 @@ function reflowDay(date) {
   const W = mondayOf(date);
   const wk = D.wochen[W] || {};
   if (wk.status !== 'uebergeben' || date < today()) return;
-  const split = wdhSplit(W);
+  const split = planSplit(W);
   const load = (d) => blocksAt(d).filter((b) => b.status === 'offen' && b.quelle === 'claude').reduce((a, b) => a + num(b.std, 1), 0);
   const room = (d) => freeH(d) - num(split[d], 0) / 60 - load(d);
   let guard = 0;
@@ -2565,6 +2729,7 @@ function rowBlock(b) {
   h += '<button class="dots" aria-label="Optionen: ' + esc(b.titel) + '" aria-expanded="' + (S.menu === k) + '" data-a="menu" data-m="' + k + '">' + DOTS_SVG + '</button></div>';
   if (S.menu === k) {
     h += '<div class="actions"><button class="chipbtn" data-a="editB" data-id="' + esc(b.id) + '">Text ändern</button>' +
+      (!b.wdhVon ? '<button class="chipbtn" data-a="thB" data-id="' + esc(b.id) + '">Thema …</button>' : '') +
       '<button class="chipbtn" data-a="wvonB" data-id="' + esc(b.id) + '">Wiederholung von …</button>' +
       (!on ? '<button class="chipbtn" data-a="backWeek" data-id="' + esc(b.id) + '">Zurück in die Woche</button>' : '') +
       '<button class="chipbtn" data-a="delB" data-id="' + esc(b.id) + '">Löschen</button></div>';
@@ -2574,6 +2739,10 @@ function rowBlock(b) {
       '<input id="name-' + esc(b.id) + '" class="inp" data-in="editTitel" value="' + esc(fv('editTitel')) + '" data-enter="saveB" data-id="' + esc(b.id) + '">' +
       gebietChips(F.editG === undefined ? b.gebiet : F.editG, 'editG') +
       '<div class="formbtns"><button class="btn ghost" data-a="cancelEdit">Abbrechen</button><button class="btn" data-a="saveB" data-id="' + esc(b.id) + '">OK</button></div></div>';
+  }
+  if (S.thB === b.id) {
+    h += '<div class="inline"><label for="thb-' + esc(b.id) + '">Thema</label>' + themaSuche('thb-' + b.id, 'thB') +
+      '<button class="btn" data-a="saveThB" data-id="' + esc(b.id) + '">OK</button></div>';
   }
   if (S.wvon === b.id) {
     h += '<div class="inline"><label for="wvon-' + esc(b.id) + '">Wiederholung von</label>' + themaSuche('wvon-' + b.id, 'wvon') +
@@ -2620,6 +2789,37 @@ function rowWdh(date, x) {
   if (S.menu === k) h += '<div class="actions"><button class="chipbtn" data-a="laterW" data-ref="' + esc(x.ref) + '">Später · zurück in „Noch offen“</button></div>';
   h += timeEditor(ref, '0:15');
   h += '<div class="ratebox">' + (x.kind === 't' && thema(x.id) ? notizHtml(thema(x.id).notiz) : '') + rateSeg(x.titel, x.r, 'rateW', ' data-ref="' + esc(x.ref) + '"') + (on && x.kind === 't' && thema(x.id) ? notizFeld(x.id, x.ref.replace(':', '_')) : '') + '</div>';
+  return h + '</div>';
+}
+// Anki: eine Zeile je Tag. Zeit je Gebiet oder eigenem Stapel, mehrmals am Tag; abgehakt wird von Hand
+function rowAnki(date) {
+  if (!ankiAm(date)) return '';
+  const st = ankiState(date); const on = !!st.erledigt; const z = ankiZeiten(date);
+  const tm = timerDoc(); const running = !!(tm && tm.art === 'a' && String(tm.id).indexOf(date + '~') === 0);
+  const keys = Object.keys(z).filter((k) => num(z[k], 0) > 0).sort((a, b) => ankiName(a).localeCompare(ankiName(b)));
+  const total = ankiZeitAt(date); const res = ankiReserve(date);
+  const meta = ['Wiederholung mit Anki'];
+  if (!total && res && !on) meta.push('etwa ' + res + ' min');
+  let h = '<div class="row arow' + (on ? ' done' : '') + '" data-k="r-anki"><div class="top">' + checkBtn(on, 'Anki', 'tAnki', ' data-d="' + date + '"', 'anki') +
+    '<div class="body"><span class="title">Anki' + nachTag(st) + '</span><span class="meta">' + esc(meta.join(' · ')) + '</span></div>';
+  if (!running && !S.day) h += '<button class="play" aria-label="Anki: Timer starten" aria-expanded="' + !!S.ankiWahl + '" data-a="ankiWahl"><span>' + PLAY_SVG + '</span></button>';
+  if (running) h += '<span class="running">läuft</span>';
+  h += '</div>';
+  if (S.ankiWahl && !S.day && !running) {
+    const opts = gebiete().filter((g) => effZustand(g) !== 'abgeschlossen').map((g) => ({ k: g, n: gName(g), g: g })).concat(cfg().ankiStapel.map((n) => ({ k: '#' + n, n: n })));
+    h += '<div class="ankiwahl"><span class="small">Welcher Stapel?</span><div class="chips" role="group" aria-label="Anki-Stapel">' +
+      opts.map((o) => '<button class="gchip" data-a="ankiStart" data-k="' + esc(o.k) + '"' + (o.g ? gStyle(o.g) : '') + '><span class="dot' + (o.g ? '' : ' open') + '"></span>' + esc(o.n) + '</button>').join('') + '</div>' +
+      '<div style="display:flex;gap:6px"><label class="sr-only" for="anki-neu">Eigener Stapel</label><input id="anki-neu" class="inp grow" data-in="ankiNeu" data-enter="ankiNeu" value="' + esc(fv('ankiNeu')) + '" placeholder="eigener Stapel, z. B. PÜ" autocomplete="off"><button class="btn line" data-a="ankiNeu">Start</button></div></div>';
+  }
+  if (keys.length) {
+    h += '<div class="ankiz">' + keys.map((k) => { const ref = 'a:' + date + '~' + k; return '<span class="ankik"><span>' + esc(ankiName(k)) + '</span>' + timeChip(ref, num(z[k], 0), 'Anki ' + ankiName(k)) + '</span>'; }).join('') + '</div>';
+    keys.forEach((k) => { h += timeEditor('a:' + date + '~' + k, '0:20'); });
+  }
+  const offen = S.day ? [] : ankiOffen();
+  if (offen.length) {
+    h += '<div class="ankioffen"><span class="small">Noch als Karte in Anki anlegen:</span>' + offen.map((f) =>
+      '<div class="ankif"><span>' + esc(f.text) + '<span class="small"> · ' + esc(f.titel) + '</span></span><button class="chipbtn" data-a="ankiFOk" data-id="' + esc(f.kl) + '" data-i="' + f.i + '">angelegt</button></div>').join('') + '</div>';
+  }
   return h + '</div>';
 }
 // Vergangener Tag ohne Wiederholungsliste: nachtragen
@@ -2745,7 +2945,7 @@ function viewHeute() {
     const inh = (terminText(x) ? '<span class="zt">' + esc(terminText(x)) + '</span>' : '') + esc(x.titel) + (x.ort ? ' · ' + esc(x.ort) : '');
     return past ? '<span>' + inh + '</span>' : '<button aria-label="' + esc(x.titel + ' ändern') + '" data-a="tmEdit" data-wo="heute" data-id="' + esc(x.id) + '" data-d="' + t + '">' + inh + '</button>';
   }).join('') + '</div>');
-  const plan = termShown.map((x) => rowTermin(t, x)).join('') + blocks.map(rowBlock).join('') + wdhListe(t).map((x) => rowWdh(t, x)).join('');
+  const plan = termShown.map((x) => rowTermin(t, x)).join('') + blocks.map(rowBlock).join('') + wdhListe(t).map((x) => rowWdh(t, x)).join('') + rowAnki(t);
   if (!(pz.frei || freeDay) || plan || past) {
     left.push('<div class="h2row"><h2 class="h2">' + (past ? (pz.frei ? 'Pause · ' + (pz.frei.name || 'frei') : 'An diesem Tag') : (puffer ? 'Puffertag' : 'Plan für heute')) + '</h2>' + (total ? '<span class="small">' + (past ? 'erfasst: ' : 'heute erfasst: ') + fmtHM(total) + '</span>' : '') + '</div>');
   }
@@ -3163,10 +3363,10 @@ function planCard(T) {
   }
   const from = planFrom(T);
   const split = wdhSplit(T);
-  const cap = capacity(T, split, from, true);
+  const cap = capacity(T, planSplit(T), from, true);
   const platz = Object.keys(cap).reduce((a, d) => a + cap[d], 0);
   const wSum = weekDates(T).filter((d) => d >= from).reduce((a, d) => a + num(split[d], 0), 0);
-  const wDue = wSum ? 'Voraussichtlich etwa ' + fmtH(wSum) + ' in dieser Woche, jeden Tag bis etwa ' + cfg().wdhProTag + ' min, am halben Tag die Hälfte.' : 'In dieser Woche ist voraussichtlich nichts fällig.';
+  const wDue = (wSum ? 'Voraussichtlich etwa ' + fmtH(wSum) + ' in dieser Woche, jeden Tag bis etwa ' + cfg().wdhProTag + ' min, am halben Tag die Hälfte.' : 'In dieser Woche ist voraussichtlich nichts fällig.') + (cfg().anki && cfg().ankiMin ? ' Für Anki bleiben an jedem Lerntag ' + cfg().ankiMin + ' min frei.' : '');
   const nTermine = weekDates(T).filter((d) => d >= from).reduce((a, d) => a + termineAt(d).filter((x) => !x.privat).length, 0);
   const rDefs = Object.keys(D.routinen).filter((id) => (D.routinen[id].zustand || 'aktiv') === 'aktiv').sort((a, b) => num(D.routinen[a].reihenfolge, 99) - num(D.routinen[b].reihenfolge, 99));
   const aus = Array.isArray(wk.routinenAus) ? wk.routinenAus : [];
@@ -3627,6 +3827,8 @@ function zeitGruppen(von, bis, tiefer) {
     add(d, '', num(w.zeit, 0));
     if (isObj(w.zeiten)) Object.keys(w.zeiten).forEach((ref) => { const it = srByRef(ref); add(d, it ? gruppeVon(it.kind === 't' ? it.id : null, it.gebiet, tiefer) : '', num(w.zeiten[ref], 0)); });
     if (D.tage[d].termine) add(d, '#t', terminZeitAt(d));
+    const az = isObj(D.tage[d].anki) && isObj(D.tage[d].anki.zeiten) ? D.tage[d].anki.zeiten : {};
+    Object.keys(az).forEach((k) => add(d, D.themen[k] ? gruppeVon(k, null, tiefer) : '', num(az[k], 0)));
   });
   return out;
 }
@@ -3665,7 +3867,7 @@ function stoffHtml(tiefer) {
   let h = '<section class="panel" aria-label="Stoff auf einen Blick"><div style="display:flex;flex-direction:column;gap:2px"><h2>Stoff auf einen Blick</h2><span class="small">Was habe ich schon geschafft?</span></div>';
   const zeilen = rows.map((g) => {
     const desc = thDesc(g); const blatt = (desc.length ? desc : [g]).filter((id) => !thKids(id).length);
-    const st = (id) => (fest[id] ? 2 : (isDate(D.themen[id].durchAm) || effZustand(id) === 'abgeschlossen' ? 1 : 0));
+    const st = (id) => (fest[id] || isDate(D.themen[id].sitzt) ? 2 : (isDate(D.themen[id].durchAm) || effZustand(id) === 'abgeschlossen' ? 1 : 0));
     const sorted = blatt.slice().sort((a, b) => st(b) - st(a));
     const nG = blatt.filter((id) => st(id) === 2).length; const nD = blatt.filter((id) => st(id) >= 1).length;
     const col = gruppeFarbe(g, tiefer);
@@ -3675,7 +3877,7 @@ function stoffHtml(tiefer) {
   });
   if (!zeilen.length) return h + '<span class="small" style="font-size:14px">Sobald du unter „Themen“ deinen Stoff angelegt hast, steht hier ein Kästchen je Thema.</span></section>';
   const leg = (bg, t) => '<span><i style="width:12px;height:12px;box-sizing:border-box;border-radius:4px;border:1.5px solid var(--ring);background:' + bg + '"></i>' + t + '</span>';
-  return h + zeilen.join('') + '<div class="legend2">' + leg('transparent', 'offen') + leg('color-mix(in srgb,var(--ring) 38%,transparent)', 'durchgearbeitet') + leg('var(--ring)', 'gefestigt (Abstand ab 60 Tagen)') + '</div></section>';
+  return h + zeilen.join('') + '<div class="legend2">' + leg('transparent', 'offen') + leg('color-mix(in srgb,var(--ring) 38%,transparent)', 'durchgearbeitet') + leg('var(--ring)', 'gefestigt (Abstand ab 60 Tagen oder „sitzt“)') + '</div></section>';
 }
 function zsDaten(von, bis, tiefer) {
   const out = {}; // gebiet -> W -> { neu: [], wdh: [] }
@@ -3816,11 +4018,11 @@ function klausurForm(x) {
   h += '<div class="formbtns"><button class="btn ghost" data-a="klClose">Schließen</button><button class="btn" data-a="klSave" data-id="' + esc(x.id) + '">Speichern</button></div>';
   h += '<span class="flabel">Was lief schief?</span>' + (fehler.length ? '<div style="display:flex;flex-direction:column;gap:6px">' + fehler.map((f, i) =>
     '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap" data-k="klf-' + i + '"><span style="flex:1 1 160px;min-width:0;font-size:14px;overflow-wrap:anywhere">' + esc(f.text) + '</span>' +
-    (f.block && D.bloecke[f.block] ? '<span class="small">in der Wiederholung</span>' : '<button class="linkbtn" data-a="klWdh" data-id="' + esc(x.id) + '" data-i="' + i + '">wiederholen</button>') +
+    (f.block && D.bloecke[f.block] ? '<span class="small">in der Wiederholung</span>' : f.anki ? '<span class="small">' + (f.ankiAm ? 'Karte in Anki angelegt' : 'kommt nach Anki') + '</span>' : '<button class="linkbtn" data-a="klWdh" data-id="' + esc(x.id) + '" data-i="' + i + '">in der App wiederholen</button><button class="linkbtn" data-a="klAnki" data-id="' + esc(x.id) + '" data-i="' + i + '">nach Anki</button>') +
     '<button class="linkbtn" data-a="klFDel" data-id="' + esc(x.id) + '" data-i="' + i + '">entfernen</button></div>').join('') + '</div>' : '') +
     '<div style="display:flex;gap:8px"><label class="sr-only" for="kl-fehler">Fehler notieren</label><input id="kl-fehler" class="inp grow" style="background:var(--card)" data-in="klFehler" data-enter="klFAdd" data-id="' + esc(x.id) + '" value="' + esc(fv('klFehler')) + '" placeholder="z. B. Anspruchsgrundlage übersehen" autocomplete="off">' +
     '<button class="btn line" data-a="klFAdd" data-id="' + esc(x.id) + '">hinzufügen</button></div>' +
-    '<span class="small">„wiederholen“ legt die Zeile als Lerneinheit in den Eingang (Themen), dort ordnest du sie einem Thema zu.</span></div>';
+    '<span class="small">„in der App wiederholen“ legt die Zeile als Lerneinheit in den Eingang (Themen), dort ordnest du sie einem Thema zu. „nach Anki“ setzt sie in Heute unter Anki auf die Liste der Karten, die du noch anlegen willst.</span></div>';
   return h;
 }
 function klausurenHtml() {
@@ -4197,7 +4399,7 @@ function gliederungAnlegen(text, parent) {
     const k = x.eltern || '';
     if (rf[k] == null) { const sib = thKids(x.eltern || null); rf[k] = sib.length ? Math.max(...sib.map((s) => num(D.themen[s].reihenfolge, 0))) : 0; }
     rf[k] += 1;
-    put('themen', x.id, { name: x.name, eltern: x.eltern || null, zustand: 'aktiv', reihenfolge: rf[k], erstellt: nowMs() });
+    put('themen', x.id, Object.assign({ name: x.name, eltern: x.eltern || null, zustand: 'aktiv', reihenfolge: rf[k], erstellt: nowMs() }, cfg().anki ? { wdhOrt: 'anki' } : {}));
   }));
   return neu.length;
 }
@@ -4207,7 +4409,7 @@ function thCreate(name, parent) {
   if (parent && thDepth(parent) >= MAX_TIEFE - 1) return null;
   const sib = thKids(parent);
   const id = uid('th');
-  undoable('Thema „' + name + '“ angelegt', () => put('themen', id, { name: name, eltern: parent || null, zustand: 'aktiv', reihenfolge: sib.length ? Math.max(...sib.map((s) => num(D.themen[s].reihenfolge, 0))) + 1 : 1, erstellt: nowMs() }));
+  undoable('Thema „' + name + '“ angelegt', () => put('themen', id, Object.assign({ name: name, eltern: parent || null, zustand: 'aktiv', reihenfolge: sib.length ? Math.max(...sib.map((s) => num(D.themen[s].reihenfolge, 0))) + 1 : 1, erstellt: nowMs() }, cfg().anki ? { wdhOrt: 'anki' } : {})));
   return id;
 }
 // Zuordnen: das Thema übernimmt die Wiederholung; kommt etwas Neues hinzu, wird es nicht später fällig als die Einheit
@@ -4493,23 +4695,27 @@ function thDetail(id) {
   if (z === 'abgeschlossen') h += '<span class="small">' + (isDate(t.abgeschlossenAm) ? 'Erledigt am ' + esc(fmtDMonY(t.abgeschlossenAm)) + '. ' : '') + 'Wieder aktiviert beginnt die Wiederholung mit kurzem Abstand neu.</span>';
   else if (ez !== z) h += '<span class="small">Ruht mit dem übergeordneten Thema (' + zWort(ez) + ').</span>';
   else if (z === 'pausiert') h += '<span class="small">Pausiert: kommt nicht in die Wiederholung, bis du es wieder aktivierst.</span>';
-  const wOn = t.wiederholen !== false;
-  h += '<button class="switch ink" role="switch" aria-checked="' + wOn + '" data-a="thW" data-id="' + esc(id) + '"><span class="tr"></span>wiederholen</button>';
+  const wOn = t.wiederholen !== false; const ort = !wOn ? 'aus' : (t.wdhOrt === 'anki' ? 'anki' : 'app');
+  h += '<span class="flabel">Wiederholen</span><div class="chips" role="group" aria-label="Wiederholen">' + [['app', 'in der App'], ['anki', 'in Anki'], ['aus', 'gar nicht']].map((x) => '<button class="sel" aria-pressed="' + (ort === x[0]) + '" data-a="thOrt" data-id="' + esc(id) + '" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
   const info = [];
   if (!wOn) info.push('Wird nicht wiederholt.');
+  else if (ort === 'anki') info.push('Wird in Anki wiederholt. Es gilt weiter als „noch am Lernen“, bis du „sitzt“ einschaltest.');
   else if (!hatEinheiten(id)) info.push('Noch keine Lerneinheit, die wiederholt wird. Die Wiederholung startet mit der ersten.');
   else if (ez !== 'aktiv') info.push('Ruht, solange das Thema ' + ez + ' ist.');
   else if (validSr(t.sr)) info.push('Nächste Wiederholung: ' + cap1(thNext(id)) + ' · Abstand ' + abstand(num(t.sr.stufe, 1)) + (abstand(num(t.sr.stufe, 1)) === 1 ? ' Tag' : ' Tage'));
-  if (validSr(t.sr) && t.sr.bewertung && isDate(t.sr.letzte)) info.push('Zuletzt: ' + t.sr.bewertung + ' am ' + fmtShort(t.sr.letzte));
-  else if (wOn && hatEinheiten(id)) info.push('Noch nicht bewertet.');
+  if (ort !== 'anki' && validSr(t.sr) && t.sr.bewertung && isDate(t.sr.letzte)) info.push('Zuletzt: ' + t.sr.bewertung + ' am ' + fmtShort(t.sr.letzte));
+  else if (ort === 'app' && hatEinheiten(id)) info.push('Noch nicht bewertet.');
   h += '<div class="infobox">' + info.map((x) => '<span style="font-size:14px;line-height:1.45">' + esc(x) + '</span>').join('') + '</div>';
   // Durchgearbeitet und Wiederholungen
   const nW = wdhCount(id);
   const dnr = durchNr(id); const ft = frueherText(t);
   h += '<button class="switch ink" role="switch" aria-checked="' + isDate(t.durchAm) + '" data-a="thDurch" data-id="' + esc(id) + '"><span class="tr"></span>durchgearbeitet' + (dnr > 1 ? ' im ' + dnr + '. Durchgang' : '') + (isDate(t.durchAm) ? ' am ' + esc(fmtDMonY(t.durchAm)) : '') + '</button>' +
     (ft ? '<span class="small" data-k="th-frueher">' + esc(ft) + '</span>' : '') +
+    '<button class="switch ink" role="switch" aria-checked="' + isDate(t.sitzt) + '" data-a="thSitzt" data-id="' + esc(id) + '"><span class="tr"></span>sitzt' + (isDate(t.sitzt) ? ' seit ' + esc(fmtDMonY(t.sitzt)) : '') + '</button>' +
     '<button class="linkbtn" style="align-self:flex-start" data-a="thNeuDurch" data-id="' + esc(id) + '">neuen Durchgang beginnen' + (thDesc(id).length ? ' (mit allen Unterthemen)' : '') + '</button>' +
     '<span class="small">' + (nW ? nW + '× wiederholt' : 'Noch nicht wiederholt') + '</span>';
+  const tz = themaZeit(id); const tzl = themaZuletzt(id);
+  h += '<span class="small" data-k="th-zeit">' + (tz > 0 ? 'Bisher ' + esc(fmtHM(tz)) + ' erfasst' + (thDesc(id).length ? ' (mit Unterthemen)' : '') + (tzl ? ' · zuletzt am ' + esc(fmtDMonY(tzl)) : '') : 'Noch keine Zeit erfasst') + '</span>';
   // Notiz
   h += '<label for="th-notiz" style="font-size:14px;font-weight:700;margin-top:4px">Notiz</label><textarea id="th-notiz" class="inp" style="min-height:96px;padding:10px 12px;line-height:1.45;resize:vertical" data-ch="thNotiz" data-id="' + esc(id) + '" placeholder="Was gut klappt, wo es hakt, worauf du beim nächsten Mal achten willst">' + esc(t.notiz || '') + '</textarea><span class="small">Mit „- “ am Zeilenanfang wird eine Aufzählung.</span>' +
     '<span class="small">Wird beim Verlassen des Feldes gespeichert und erscheint in der Wiederholung, wenn das Thema wieder dran ist.</span>';
@@ -4552,9 +4758,13 @@ function kurzStand(id) {
   else if (nr > 1) teile.push(nr + '. Durchgang offen');
   else if (n) teile.push('angefangen · ' + n + (n === 1 ? ' Einheit' : ' Einheiten'));
   else if (!thKids(id).length) teile.push('noch nicht begonnen');
-  const sr = validSr(t.sr) && t.wiederholen !== false && hatEinheiten(id) ? t.sr : null;
+  const sr = validSr(t.sr) && t.wiederholen !== false && t.wdhOrt !== 'anki' && hatEinheiten(id) ? t.sr : null;
+  if (isDate(t.sitzt)) teile.push('sitzt');
+  else if (t.wdhOrt === 'anki' && t.wiederholen !== false) teile.push('in Anki');
   if (nW) teile.push(nW + '× wiederholt');
   if (sr) teile.push(stufeWort(sr) + ' · ' + esc(thNext(id)));
+  const z = themaZeit(id);
+  if (z > 0) teile.push('bisher ' + fmtHM(z));
   return teile.join(' · ');
 }
 // Zusammenfassung eines Gebiets (Unterthemen; ein Gebiet ohne Unterthemen zählt selbst)
@@ -4563,8 +4773,8 @@ function gebietSumme(g) {
   const alle = ids.length > 1 ? ids.slice(1) : ids;
   const durch = alle.filter((id) => isDate(D.themen[id].durchAm)).length;
   const angef = alle.filter((id) => !isDate(D.themen[id].durchAm) && unitsOf(id).length).length;
-  const gef = ids.filter((id) => { const t = D.themen[id]; return validSr(t.sr) && hatEinheiten(id) && stufeWort(t.sr) === 'gefestigt'; }).length;
-  return esc((effZustand(g) === 'pausiert' ? 'pausiert · ' : '') + durchgangText(alle) + durch + ' von ' + alle.length + ' durchgearbeitet' + (angef ? ' · ' + angef + ' angefangen' : '') + (gef ? ' · ' + gef + ' gefestigt' : ''));
+  const gef = ids.filter((id) => { const t = D.themen[id]; return isDate(t.sitzt) || (validSr(t.sr) && t.wdhOrt !== 'anki' && hatEinheiten(id) && stufeWort(t.sr) === 'gefestigt'); }).length;
+  return esc((effZustand(g) === 'pausiert' ? 'pausiert · ' : '') + durchgangText(alle) + durch + ' von ' + alle.length + ' durchgearbeitet' + (angef ? ' · ' + angef + ' angefangen' : '') + (gef ? ' · ' + gef + ' gefestigt' : '') + (themaZeit(g) > 0 ? ' · bisher ' + fmtHM(themaZeit(g)) : ''));
 }
 // Durchgänge: durchAm gilt für den laufenden Durchgang, frueher hält die Daten der vorigen (null = damals nicht durchgearbeitet)
 const durchNr = (id) => (Array.isArray(D.themen[id].frueher) ? D.themen[id].frueher.length : 0) + 1;
@@ -4617,6 +4827,17 @@ Object.assign(EXTRA_ACT, {
     const ids = [d.id].concat(thDesc(d.id));
     undoable(x.name + ': neuer Durchgang', () => ids.forEach((k) => { const t = D.themen[k]; patch('themen', k, { frueher: (Array.isArray(t.frueher) ? t.frueher : []).concat([isDate(t.durchAm) ? t.durchAm : null]), durchAm: null }); }));
   },
+  thOrt: (d) => {
+    const x = thema(d.id); if (!x) return;
+    const cur = x.wiederholen === false ? 'aus' : (x.wdhOrt === 'anki' ? 'anki' : 'app');
+    if (cur === d.v) return 'keep';
+    undoable(d.v === 'aus' ? x.name + ' wird nicht wiederholt' : x.name + ' wird ' + (d.v === 'anki' ? 'in Anki' : 'in der App') + ' wiederholt', () => {
+      const part = { wiederholen: d.v !== 'aus', wdhOrt: d.v === 'anki' ? 'anki' : (d.v === 'app' ? 'app' : (x.wdhOrt || null)) };
+      if (d.v !== 'aus' && !validSr(x.sr)) part.sr = srNeu(today());
+      patch('themen', d.id, part);
+    });
+  },
+  thSitzt: (d) => { const x = thema(d.id); if (!x) return; const on = !isDate(x.sitzt); undoable(on ? x.name + ' sitzt' : 'Markierung entfernt', () => patch('themen', d.id, { sitzt: on ? today() : null })); },
   thDurch: (d) => { const x = thema(d.id); if (!x) return; const on = !isDate(x.durchAm); undoable(on ? x.name + ' durchgearbeitet' : 'Markierung entfernt', () => patch('themen', d.id, { durchAm: on ? today() : null })); },
   wNote: (d) => { const key = 'wn_' + d.k; if (!String(F[key] || '').trim()) { toast('Schreib kurz, was du festhalten willst.', false); return 'keep'; } if (notizDazu(d.id, curDay(), F[key])) F[key] = ''; return 'keep'; },
   thFarbe: (d) => { undoable('Farbe geändert', () => patch('themen', d.id, { farbe: d.v })); },
@@ -4677,6 +4898,24 @@ function sRow(key, label, value, editor) {
     (open ? '<div class="sed">' + editor() + '</div>' : '') + '</div>';
 }
 const selChips = (label, vals, cur, k, fmt) => '<div class="chips" role="group" aria-label="' + esc(label) + '">' + vals.map((v, i) => '<button class="sel" aria-pressed="' + (cur === v) + '" data-a="esSet" data-k="' + k + '" data-n="' + v + '">' + esc(fmt ? fmt(v, i) : String(v)) + '</button>').join('') + '</div>';
+// Anki: Rolle in der App (tägliche Zeile, frei gehaltene Minuten, eigene Stapel, Themen nach Anki legen)
+function ankiEinst() {
+  const c = cfg();
+  let h = '<section class="panel" aria-label="Anki"><h2>Anki</h2><span class="small">Anki ist der Kern deiner Wiederholung. Die App plant die Zeit dafür ein, erfasst sie je Gebiet und erinnert an Karten aus Klausurfehlern. Was du lieber in der App wiederholst, stellst du am Thema um.</span><div>';
+  h += '<div class="srow"><button class="sbtn" role="switch" aria-checked="' + c.anki + '" data-a="esAnki"><span class="sl">Anki jeden Tag in Heute<span class="small" style="display:block;font-weight:400">neue Themen werden dann in Anki wiederholt</span></span><span class="sv">' + (c.anki ? 'ja' : 'nein') + '</span><span class="switch" style="pointer-events:none;padding:0"><span class="tr"></span></span></button></div>';
+  if (c.anki) {
+    h += sRow('ankimin', 'Zeit für Anki frei halten', c.ankiMin ? c.ankiMin + ' min pro Lerntag' : 'nichts', () =>
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><label class="sr-only" for="es-ankimin">Minuten pro Tag</label><input id="es-ankimin" class="inp" style="width:90px;text-align:center" type="number" inputmode="numeric" min="0" max="300" data-in="esAnkiMin" value="' + esc(fv('esAnkiMin')) + '" data-enter="esAnkiMin"><span style="font-size:15px">min</span><button class="btn" data-a="esAnkiMin">Übernehmen</button></div>' +
+      '<span class="small">0 bis 300 Minuten. So viel bleibt beim Verteilen der Lernblöcke an jedem Lerntag frei. An freien Tagen und in Pausen steht Anki trotzdem in Heute, aber ohne eingeplante Zeit.</span>');
+    h += sRow('ankist', 'Eigene Stapel', c.ankiStapel.length ? c.ankiStapel.join(', ') : 'keine', () =>
+      (c.ankiStapel.length ? '<div class="chips">' + c.ankiStapel.map((n) => '<button class="chipbtn" aria-label="' + esc('Stapel ' + n + ' entfernen') + '" data-a="esAnkiStDel" data-n="' + esc(n) + '">' + esc(n) + ' ✕</button>').join('') + '</div>' : '') +
+      '<div style="display:flex;gap:6px"><label class="sr-only" for="es-ankist">Neuer Stapel</label><input id="es-ankist" class="inp grow" data-in="esAnkiSt" data-enter="esAnkiSt" value="' + esc(fv('esAnkiSt')) + '" placeholder="z. B. PÜ" autocomplete="off"><button class="btn line" data-a="esAnkiSt">Hinzufügen</button></div>' +
+      '<span class="small">Für Stapel ohne eigenes Gebiet unter „Themen“. Deine Gebiete stehen beim Anki-Timer immer zur Wahl.</span>');
+    const nApp = Object.keys(D.themen).filter((id) => D.themen[id].wiederholen !== false && D.themen[id].wdhOrt !== 'anki').length;
+    if (nApp) h += '<div class="srow" style="padding:10px 0"><button class="linkbtn" data-a="esAnkiAlle">Alle ' + nApp + ' Themen, die noch in der App wiederholt werden, nach Anki legen</button></div>';
+  }
+  return h + '</div></section>';
+}
 function stellschrauben() {
   const c = cfg();
   let h = '<section class="panel" aria-label="Stellschrauben"><h2>Stellschrauben</h2><span class="small">Zu Beginn einer Etappe oder in der Monatssitzung anpassen. Änderungen gelten ab jetzt, nichts rückwirkend.</span><div>';
@@ -4707,6 +4946,13 @@ function stellschrauben() {
   [['leichterNachPause', 'Nach einer Pause leichter planen', 'erste Woche mit drei Vierteln des Platzes'], ['aufgreifen', 'Große Vorhaben kurz aufgreifen', '30 min am letzten Tag der Woche']].forEach((x) => {
     h += '<div class="srow"><button class="sbtn" role="switch" aria-checked="' + !!c[x[0]] + '" data-a="esToggle" data-k="' + x[0] + '"><span class="sl">' + x[1] + '<span class="small" style="display:block;font-weight:400">' + x[2] + '</span></span><span class="sv">' + (c[x[0]] ? 'ja' : 'nein') + '</span><span class="switch" style="pointer-events:none;padding:0"><span class="tr"></span></span></button></div>';
   });
+  [['lernuhr', 'Lernuhr zeigt die Zeit', 'aus: oben steht nur „läuft“, ohne Zahlen. Erfasst wird trotzdem.'], ['pomodoro', 'Pomodoro', 'Arbeit und Pause im Wechsel, nur mit Farben, ohne Ton']].forEach((x) => {
+    h += '<div class="srow"><button class="sbtn" role="switch" aria-checked="' + !!c[x[0]] + '" data-a="esToggle" data-k="' + x[0] + '"><span class="sl">' + x[1] + '<span class="small" style="display:block;font-weight:400">' + x[2] + '</span></span><span class="sv">' + (c[x[0]] ? 'ja' : 'nein') + '</span><span class="switch" style="pointer-events:none;padding:0"><span class="tr"></span></span></button></div>';
+  });
+  if (c.pomodoro) h += sRow('pomo', 'Pomodoro-Zeiten', c.pomoArbeit + ' / ' + c.pomoPause + ' min, nach ' + c.pomoRunden + ' Runden ' + c.pomoLang + ' min', () =>
+    '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">' + [['esPA', 'Arbeit (min)', 5, 180], ['esPP', 'Pause (min)', 1, 60], ['esPL', 'Lange Pause (min)', 1, 90], ['esPR', 'Runden bis zur langen Pause', 2, 12]].map((x) =>
+      '<div style="display:flex;flex-direction:column;gap:4px;min-width:0"><label class="flabel" for="' + x[0] + '">' + x[1] + '</label><input id="' + x[0] + '" class="inp" type="number" inputmode="numeric" min="' + x[2] + '" max="' + x[3] + '" data-in="' + x[0] + '" value="' + esc(fv(x[0])) + '" data-enter="esPomo"></div>').join('') + '</div>' +
+    '<span class="small">Ist eine Arbeitsrunde vorbei, wird die Uhr oben grün. In der Pause ist sie blaugrau; dauert die Pause länger als geplant, wird sie sanft gelb.</span><button class="btn" style="align-self:flex-start" data-a="esPomo">Übernehmen</button>');
   h += '</div><button class="linkbtn" data-a="esReset">Startwerte wiederherstellen</button></section>';
   return h;
 }
@@ -4897,7 +5143,7 @@ Object.assign(EXTRA_ACT, {
   abgAus: () => { syncAus(); toast('Abgleich ausgeschaltet. Die Daten bleiben auf diesem Gerät.', false); },
   abgVergiss: () => { syncAus(); try { localStorage.removeItem(SYNC_KEY); } catch (e) { /* egal */ } sync = syncLoad(); F.abgToken = ''; toast('Schlüssel von diesem Gerät entfernt', false); return 'keep'; }
 });
-const APP_STAND = '2026-11-17'; // bei jeder Veröffentlichung anpassen
+const APP_STAND = '2026-11-28'; // bei jeder Veröffentlichung anpassen
 function viewEinstellungen() {
   const t = today();
   const h = '<header class="head"><div class="col"><span class="date">' + esc(fmtLong(t)) + '</span><h1>Einstellungen</h1><p class="line">Selten gebraucht. Im Tagesablauf tauchen diese Werte nie auf.</p></div></header>';
@@ -4905,7 +5151,7 @@ function viewEinstellungen() {
   const design = '<section class="panel" aria-label="Darstellung"><h2>Darstellung</h2><div class="seg3" role="group" aria-label="Hell oder dunkel">' +
     [['auto', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map((x) => '<button aria-pressed="' + (dv === x[0]) + '" data-a="esDesign" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
     '<span class="small">„Automatisch“ folgt der Einstellung deines Macs.</span></section>';
-  return h + '<div class="cols"><div class="stack l">' + design + stellschrauben() + datenHtml() + abgleichHtml() + '</div><div class="stack l">' + routinenHtml() + termineHtml() + '</div></div>' +
+  return h + '<div class="cols"><div class="stack l">' + design + ankiEinst() + stellschrauben() + datenHtml() + abgleichHtml() + '</div><div class="stack l">' + routinenHtml() + termineHtml() + '</div></div>' +
     '<p class="small" style="margin-top:24px;opacity:.6">Stand der App: ' + esc(fmtDM(APP_STAND) + APP_STAND.slice(0, 4)) + '</p>';
 }
 function nextOrder(col) { const ids = Object.keys(D[col]); return ids.length ? Math.max(...ids.map((i) => num(D[col][i].reihenfolge, 0))) + 1 : 1; }
@@ -4918,6 +5164,22 @@ Object.assign(EXTRA_ACT, {
     if (ES.open === 'erin') F.esErin = c.erinnerung;
     if (ES.open === 'bl') F.esBl = String(c.bloeckeProTag);
     if (ES.open === 'wdhtag') F.esWdh = String(c.wdhProTag);
+    if (ES.open === 'ankimin') F.esAnkiMin = String(c.ankiMin);
+    if (ES.open === 'pomo') { F.esPA = String(c.pomoArbeit); F.esPP = String(c.pomoPause); F.esPL = String(c.pomoLang); F.esPR = String(c.pomoRunden); }
+  },
+  esAnki: () => { const on = !cfg().anki; setCfg(on ? { anki: true, ankiAb: cfg().ankiAb && cfg().ankiAb <= today() ? cfg().ankiAb : today() } : { anki: false }); return 'keep'; },
+  esAnkiMin: () => { const v = /^\s*\d+\s*$/.test(F.esAnkiMin || '') ? parseInt(F.esAnkiMin, 10) : NaN; if (!(v >= 0 && v <= 300)) { toast('Bitte eine Zahl von 0 bis 300 eintragen.', false); return 'keep'; } if (v !== cfg().ankiMin) setCfg({ ankiMin: v }); ES.open = null; },
+  esAnkiSt: () => { const n = String(F.esAnkiSt || '').trim().slice(0, 60); if (!n) return 'keep'; const l = cfg().ankiStapel; if (l.indexOf(n) < 0) setCfg({ ankiStapel: l.concat([n]) }); F.esAnkiSt = ''; return 'keep'; },
+  esAnkiStDel: (d) => { setCfg({ ankiStapel: cfg().ankiStapel.filter((n) => n !== d.n) }); return 'keep'; },
+  esAnkiAlle: () => {
+    const ids = Object.keys(D.themen).filter((id) => D.themen[id].wiederholen !== false && D.themen[id].wdhOrt !== 'anki');
+    undoable(ids.length + (ids.length === 1 ? ' Thema' : ' Themen') + ' nach Anki gelegt', () => ids.forEach((id) => patch('themen', id, { wdhOrt: 'anki' })));
+    return 'keep';
+  },
+  esPomo: () => {
+    const w = [['esPA', 5, 180], ['esPP', 1, 60], ['esPL', 1, 90], ['esPR', 2, 12]].map(([k, lo, hi]) => { const v = /^\s*\d+\s*$/.test(F[k] || '') ? parseInt(F[k], 10) : NaN; return v >= lo && v <= hi ? v : null; });
+    if (w.some((v) => v == null)) { toast('Bitte ganze Zahlen eintragen: Arbeit 5–180, Pause 1–60, lange Pause 1–90, Runden 2–12.', false); return 'keep'; }
+    setCfg({ pomoArbeit: w[0], pomoPause: w[1], pomoLang: w[2], pomoRunden: w[3] }); ES.open = null;
   },
   esDesign: (d) => { try { localStorage.setItem(DESIGN_KEY, d.v); } catch (e) { /* egal */ } designApply(d.v); return 'keep'; },
   esBl: () => { const v = parseInt(F.esBl, 10); if (!(v >= 1 && v <= 10)) { toast('Bitte eine Zahl von 1 bis 10 eintragen.', false); return 'keep'; } if (v !== cfg().bloeckeProTag) setCfg({ bloeckeProTag: v }); ES.open = null; },
@@ -5035,8 +5297,27 @@ function navBottom() {
 function timerBar() {
   const tm = timerDoc();
   if (!tm) return '';
-  const sec = Math.max(0, Math.floor((nowMs() - num(tm.start, nowMs())) / 1000));
-  return '<div class="timerbar" role="status"><span class="lamp"></span><span class="tt">' + esc(tm.titel || 'Timer') + '</span><span class="el" id="timer-el">' + elapsed(sec) + '</span><button data-a="stopT">Stopp</button></div>';
+  const u = uhrInfo(tm); const zeig = cfg().lernuhr;
+  return '<div class="timerbar' + (u.cls ? ' ' + u.cls : '') + '" role="status" data-cls="' + u.cls + '" style="--anteil:' + Math.round(u.anteil * 1000) / 10 + '%"><span class="lamp"></span>' +
+    '<span class="tt"><span class="tn">' + esc(tm.titel || 'Timer') + '</span>' + (u.hin && (zeig || u.cls !== 'p-arbeit') ? '<span class="hin" id="timer-hin">' + esc(u.hin) + '</span>' : '') + '</span>' +
+    (zeig ? '<span class="el" id="timer-el">' + elapsed(u.sec) + '</span>' : '<span class="el still">läuft</span>') +
+    (tm.pausiertSeit ? '<button class="leise" data-a="uhrWeiter">Weiter</button>' : '<button class="leise" data-a="uhrPause">Pause</button>') +
+    '<button data-a="stopT">Stopp</button></div>';
+}
+// Kurze Frage unter der Uhr: Thema nach dem Timer, „durchgearbeitet?“ nach dem Abhaken
+function frageLeiste() {
+  const f = S.frage;
+  if (!f) return '';
+  if (f.art === 'thema') {
+    const b = D.bloecke[f.id];
+    if (!b || b.thema || b.wdhVon) { S.frage = null; return ''; }
+    return '<div class="frage" role="status"><span class="fq">Zu welchem Thema gehörte „' + esc(b.titel) + '“?</span><span class="fb">' +
+      letzteThemen(3).map((th) => '<button class="chipbtn" data-a="frageTh" data-th="' + esc(th) + '">' + esc(D.themen[th].name) + '</button>').join('') +
+      '<button class="chipbtn" data-a="frageThSuche">Suchen …</button><button class="chipbtn quiet" data-a="frageThNein">Ohne Thema</button></span></div>';
+  }
+  const x = thema(f.id);
+  if (!x || isDate(x.durchAm)) { S.frage = null; return ''; }
+  return '<div class="frage" role="status"><span class="fq">„' + esc(x.name) + '“ jetzt durchgearbeitet?</span><span class="fb"><button class="chipbtn" data-a="frageDurch">Ja</button><button class="chipbtn quiet" data-a="frageZu">Noch nicht</button></span></div>';
 }
 const elapsed = (sec) => (sec >= 3600 ? Math.floor(sec / 3600) + ':' + String(Math.floor(sec / 60) % 60).padStart(2, '0') : Math.floor(sec / 60)) + ':' + String(sec % 60).padStart(2, '0');
 
@@ -5054,7 +5335,7 @@ function doRender() {
   else {
     try { body = VIEW_FN[S.view](); } catch (e) { console.error(e); body = '<div class="err" role="alert">Diese Ansicht konnte nicht angezeigt werden. Lade die Seite neu. (' + esc(e && e.message) + ')</div>'; }
   }
-  const html = '<div class="app">' + navSide() + '<div class="main">' + timerBar() + '<main class="wrap' + (S.view === 'woche' ? ' breit' : '') + '" id="main">' + body + '</main></div></div>' + navBottom() +
+  const html = '<div class="app">' + navSide() + '<div class="main">' + timerBar() + frageLeiste() + '<main class="wrap' + (S.view === 'woche' ? ' breit' : '') + '" id="main">' + body + '</main></div></div>' + navBottom() +
     (toastState ? '<div class="toast" role="status"><span>' + esc(toastState.text) + '</span>' + (toastState.snap ? '<button data-a="undo">Rückgängig</button>' : '') + '</div>' : '');
   const tpl = document.createElement('template');
   tpl.innerHTML = html;
@@ -5080,9 +5361,9 @@ function doRender() {
 function closeMenus() { S.menu = null; }
 const ACT = {
   nav: (d) => { TF = null; S.view = d.v; S.day = null; S.korrAsk = null; closeMenus(); S.edit = null; S.editT = null; if (d.v === 'woche') S.wk = null; try { sessionStorage.setItem('ls-view', d.v); } catch (e) { /* egal */ } window.scrollTo(0, 0); },
-  menu: (d) => { const m = S.menu === d.m ? null : d.m; S.menu = m; S.edit = null; S.wvon = null; S.editT = null; return 'keep'; },
+  menu: (d) => { const m = S.menu === d.m ? null : d.m; S.menu = m; S.edit = null; S.wvon = null; S.thB = null; S.editT = null; return 'keep'; },
   tTermin: (d) => { const day = curDay(); const st = ((tag(day).termine || {})[d.id]) || {}; if (!st.erledigt && !guardAdd(day)) return 'keep'; toggleTermin(day, d.id); },
-  tBlock: (d) => { const b = D.bloecke[d.id] || {}; const on = b.status !== 'erledigt'; if (on && !guardAdd(b.tag || curDay())) return 'keep'; setBlockDone(d.id, on); },
+  tBlock: (d) => { const b = D.bloecke[d.id] || {}; const on = b.status !== 'erledigt'; if (on && !guardAdd(b.tag || curDay())) return 'keep'; setBlockDone(d.id, on); if (on) frageDurchNach(d.id); },
   tRoutine: (d) => { const day = curDay(); const st = ((tag(day).routinen || {})[d.id]) || {}; if (!st.erledigt && !st.heuteNicht && !guardAdd(day)) return 'keep'; toggleRoutine(day, d.id); },
   cancelTermin: (d) => cancelTermin(curDay(), d.id, d.t),
   tZeitZaehlt: (d) => { tZeitToggle(d.id); return 'keep'; },
@@ -5099,6 +5380,13 @@ const ACT = {
   cancelEdit: () => { S.edit = null; },
   editG: (d) => { F.editG = d.g || null; return 'keep'; },
   saveB: (d) => { const b = D.bloecke[d.id]; if (!b) return; if (!String(F.editTitel || '').trim()) { toast('Der Text darf nicht leer sein.', false); return 'keep'; } renameBlock(d.id, F.editTitel, F.editG === undefined ? b.gebiet || null : F.editG); S.edit = null; },
+  thB: (d) => { const b = D.bloecke[d.id]; if (!b) return; S.thB = d.id; F.thB = b.thema || ''; F.thBQ = ''; S.edit = null; S.wvon = null; S.menu = null; },
+  saveThB: (d) => { const b = D.bloecke[d.id]; S.thB = null; if (!b || (b.thema || '') === (F.thB || '')) return; undoable(F.thB ? 'Thema: ' + D.themen[F.thB].name : 'Thema entfernt', () => setBlockThema(d.id, F.thB || null)); },
+  frageTh: (d) => { const id = S.frage && S.frage.id; S.frage = null; if (id && D.bloecke[id] && d.th && D.themen[d.th]) undoable('Thema: ' + D.themen[d.th].name, () => setBlockThema(id, d.th)); },
+  frageThSuche: () => { const id = S.frage && S.frage.id; S.frage = null; if (id && D.bloecke[id]) { const b = D.bloecke[id]; S.thB = id; F.thB = ''; F.thBQ = ''; if (b.tag && b.tag !== today()) S.day = b.tag; S.view = 'heute'; } },
+  frageThNein: () => { const id = S.frage && S.frage.id; S.frage = null; if (id && D.bloecke[id]) patch('bloecke', id, { ohneThema: true }); },
+  frageDurch: () => { const id = S.frage && S.frage.id; S.frage = null; const x = thema(id); if (x && !isDate(x.durchAm)) undoable(x.name + ' durchgearbeitet', () => patch('themen', id, { durchAm: today() })); },
+  frageZu: () => { S.frage = null; },
   wvonB: (d) => { const b = D.bloecke[d.id]; if (!b) return; S.wvon = d.id; F.wvon = b.wdhVon || ''; F.wvonQ = ''; S.edit = null; },
   pickFirst: (d) => { const hits = themaTreffer(fv(d.k + 'Q')); if (hits && hits.length) { F[d.k] = hits[0].id; F[d.k + 'Q'] = ''; } return 'keep'; },
   saveWvon: (d) => { setWdhVon(d.id, F.wvon || null); S.wvon = null; },
@@ -5109,11 +5397,47 @@ const ACT = {
     else if (d.art === 'w') { const it = srByRef(wParse(d.id).ref); startTimer('w', d.id, it ? 'Wiederholung: ' + it.titel : 'Wiederholung'); }
     else startTimer('f', '', 'Freie Lernzeit');
   },
-  stopT: () => stopTimer(),
+  uhrPause: () => uhrPause(),
+  tAnki: (d) => {
+    const on = !ankiState(d.d).erledigt;
+    if (on && !guardAdd(d.d)) return 'keep';
+    const tm = timerDoc(); if (on && tm && tm.art === 'a') stopTimer();
+    patch('tage', d.d, { anki: { erledigt: on || null, nachgetragen: on && markNach(d.d) ? true : (on ? null : ankiState(d.d).nachgetragen || null) } });
+    if (on) pop('anki');
+  },
+  ankiWahl: () => { S.ankiWahl = !S.ankiWahl; F.ankiNeu = ''; },
+  ankiStart: (d) => { S.ankiWahl = false; startTimer('a', today() + '~' + d.k, 'Anki · ' + ankiName(d.k)); },
+  ankiNeu: () => {
+    const n = String(F.ankiNeu || '').trim().slice(0, 60);
+    if (!n) { toast('Gib dem Stapel einen Namen.', false); return 'keep'; }
+    const g = gebiete().find((x) => gName(x).toLowerCase() === n.toLowerCase());
+    const list = cfg().ankiStapel;
+    if (!g && list.indexOf(n) < 0) patch('meta', 'config', { ankiStapel: list.concat([n]) });
+    S.ankiWahl = false; F.ankiNeu = '';
+    startTimer('a', today() + '~' + (g || '#' + n), 'Anki · ' + (g ? gName(g) : n));
+  },
+  ankiFOk: (d) => {
+    const x = klGet(d.id); const i = Number(d.i); const fehler = x && Array.isArray(x.fehler) ? x.fehler : [];
+    if (!fehler[i]) return;
+    undoable('Karte angelegt', () => klPatch(d.id, { fehler: fehler.map((y, j) => (j === i ? Object.assign({}, y, { ankiAm: today() }) : y)) }));
+  },
+  klAnki: (d) => {
+    const x = klGet(d.id); const i = Number(d.i); const fehler = x && Array.isArray(x.fehler) ? x.fehler : [];
+    if (!fehler[i]) return 'keep';
+    undoable('Kommt in Heute unter Anki', () => klPatch(d.id, { fehler: fehler.map((y, j) => (j === i ? Object.assign({}, y, { anki: true, ankiAm: null }) : y)) }));
+    return 'keep';
+  },
+  uhrWeiter: () => uhrWeiter(),
+  stopT: () => {
+    const tm = timerDoc();
+    stopTimer();
+    const b = tm && tm.art === 'b' ? D.bloecke[tm.id] : null;
+    if (b && !b.thema && !b.wdhVon && !b.ohneThema && Object.keys(D.themen).length) S.frage = { art: 'thema', id: tm.id };
+  },
   openT: (d) => {
     if (S.editT === d.ref) { S.editT = null; return; }
-    const [k, id] = d.ref.split(':');
-    const cur = k === 'b' ? num((D.bloecke[id] || {}).zeit, 0) : wZeit(id);
+    const [k, id] = refSplit(d.ref);
+    const cur = zeitVon(k, id);
     F.zeit = cur ? fmtHM(cur).replace(' h', '') : '';
     S.editT = d.ref; focusSoon('zeit-' + d.ref.replace(':', '-'));
   },
@@ -5122,17 +5446,18 @@ const ACT = {
     const v = String(F.zeit || '').trim();
     const m = v ? parseDur(v) : 0;
     if (m == null || m > 24 * 60) { toast('Zeit bitte als 1:30, als „2 h“ oder in Minuten eingeben.', false); return 'keep'; }
-    const [k, id] = String(ref).split(':');
+    const [k, id] = refSplit(ref);
     const b = k === 'b' ? D.bloecke[id] : null;
-    const day = b ? (b.tag || curDay()) : wParse(id).date;
-    const cur = b ? num(b.zeit, 0) : wZeit(id);
+    const day = b ? (b.tag || curDay()) : k === 'a' ? id.slice(0, id.indexOf('~')) : wParse(id).date;
+    const cur = zeitVon(k, id);
     if (m > cur && !guardAdd(day)) return 'keep';
     S.editT = null;
     if (m === cur) return;
     recording = {};
     try {
       setZeit(ref, m);
-      if (m > cur && markNach(day)) { if (b) patch('bloecke', id, { nachgetragen: true }); else { const wp = wParse(id); if (wp.ref) patch('tage', wp.date, { wdh: { bew: { [wp.ref]: { zeitNach: true } } } }); else patch('tage', id, { wdh: { zeitNachgetragen: true } }); } }
+      if (m > cur && markNach(day) && k === 'a') patch('tage', day, { anki: { nachgetragen: true } });
+      else if (m > cur && markNach(day)) { if (b) patch('bloecke', id, { nachgetragen: true }); else { const wp = wParse(id); if (wp.ref) patch('tage', wp.date, { wdh: { bew: { [wp.ref]: { zeitNach: true } } } }); else patch('tage', id, { wdh: { zeitNachgetragen: true } }); } }
     } finally {
       const snap = recording; recording = null;
       const rest = toastState && toastState.snap && /^Rest /.test(toastState.text);
@@ -5168,7 +5493,7 @@ const ACT = {
   wTick: (d) => {
     if (d.k === 't') { const st = ((tag(d.d).termine || {})[d.id]) || {}; if (!st.erledigt && !guardAdd(d.d)) return 'keep'; toggleTermin(d.d, d.id); }
     else if (d.k === 'r') { const st = ((tag(d.d).routinen || {})[d.id]) || {}; if (!st.erledigt && !st.heuteNicht && !guardAdd(d.d)) return 'keep'; toggleRoutine(d.d, d.id); }
-    else if (d.k === 'b') { const b = D.bloecke[d.id]; if (!b) return 'keep'; const on = b.status !== 'erledigt'; if (on && !guardAdd(b.tag || d.d)) return 'keep'; setBlockDone(d.id, on); }
+    else if (d.k === 'b') { const b = D.bloecke[d.id]; if (!b) return 'keep'; const on = b.status !== 'erledigt'; if (on && !guardAdd(b.tag || d.d)) return 'keep'; setBlockDone(d.id, on); if (on) frageDurchNach(d.id); }
     S.wMenu = null;
   },
   wAdd: (d) => { S.wAdd = d.d; TF = null; S.wMenu = null; F.wAddText = ''; F.wAddStd = ''; focusSoon('w-add'); },
@@ -5282,7 +5607,14 @@ document.addEventListener('keydown', (e) => {
 setInterval(() => {
   const el = document.getElementById('timer-el');
   const tm = timerDoc();
-  if (el && tm) el.textContent = elapsed(Math.max(0, Math.floor((nowMs() - num(tm.start, nowMs())) / 1000)));
+  if (!tm) return;
+  const u = uhrInfo(tm);
+  const bar = document.querySelector('.timerbar');
+  if (bar && bar.dataset.cls !== u.cls) { scheduleRender(); return; }
+  if (el) el.textContent = elapsed(u.sec);
+  const hin = document.getElementById('timer-hin');
+  if (hin && hin.textContent !== u.hin) hin.textContent = u.hin;
+  if (bar) bar.style.setProperty('--anteil', Math.round(u.anteil * 1000) / 10 + '%');
 }, 1000);
 setInterval(scheduleRender, 30000);
 let lastWide = window.innerWidth >= 900;
@@ -5342,7 +5674,7 @@ window.addEventListener('resize', () => { const w = window.innerWidth >= 900; if
 document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleRender(); });
 // Zuletzt geöffnete Ansicht gilt, solange die App offen ist (auch nach Neuladen); nach dem Beenden startet „Heute“
 try { const v = sessionStorage.getItem('ls-view'); if (v && VIEW_FN[v]) S.view = v; } catch (e) { /* egal */ }
-window.__ls = { test: { parseDur: parseDur, rateWdh: rateWdh, setBlockDone: setBlockDone, toggleTermin: toggleTermin, planRows: planRows, weekStats: weekStats, weekFacts: weekFacts, backToWeek: backToWeek, pullToday: pullToday, thMerge: thMerge, zsDaten: zsDaten, zeitGruppen: zeitGruppen, patch: patch, undoable: undoable }, abgleich: { jetzt: syncJetzt, stand: () => clone(Object.assign({}, sync, { token: sync.token ? '(gesetzt)' : '' })), T: SYNC_T, merge: syncMerge }, D: D, S: S, F: F, cfg: cfg, today: today, setSim: (d, m) => { setSim(d, m); scheduleRender(); }, progress: progress, pufferDate: pufferDate, capacity2: (T) => capacity(T, wdhSplit(T), planFrom(T), true), srItems: srItems, wdhListe: wdhListe, wdhSplit: wdhSplit, wdhForecast: wdhForecast, wdhRichtwert: wdhRichtwert, wdhUeberhang: wdhUeberhang, allocRegel: allocRegel, fillWdh: fillWdh, srRate: srRate, wdhState: wdhState, poolOf: poolOf, carryOf: carryOf, vorhabenFor: vorhabenFor, capacity: capacity, termineAt: termineAt, freeH: freeH, routinenAt: routinenAt, pauseAt: pauseAt, erfasstAt: erfasstAt, notizHtml: notizHtml, dbState: () => dbState, moveBlock: moveBlock, clearPlanBlocks: (T) => { clearPlanBlocks(T); scheduleRender(); } };
+window.__ls = { test: { parseDur: parseDur, rateWdh: rateWdh, setBlockDone: setBlockDone, toggleTermin: toggleTermin, planRows: planRows, weekStats: weekStats, weekFacts: weekFacts, backToWeek: backToWeek, pullToday: pullToday, thMerge: thMerge, zsDaten: zsDaten, zeitGruppen: zeitGruppen, patch: patch, undoable: undoable }, abgleich: { jetzt: syncJetzt, stand: () => clone(Object.assign({}, sync, { token: sync.token ? '(gesetzt)' : '' })), T: SYNC_T, merge: syncMerge }, D: D, S: S, F: F, cfg: cfg, today: today, setSim: (d, m) => { setSim(d, m); scheduleRender(); }, progress: progress, pufferDate: pufferDate, capacity2: (T) => capacity(T, planSplit(T), planFrom(T), true), ankiOffen: ankiOffen, themaZeit: themaZeit, srItems: srItems, wdhListe: wdhListe, wdhSplit: wdhSplit, wdhForecast: wdhForecast, wdhRichtwert: wdhRichtwert, wdhUeberhang: wdhUeberhang, allocRegel: allocRegel, fillWdh: fillWdh, srRate: srRate, wdhState: wdhState, poolOf: poolOf, carryOf: carryOf, vorhabenFor: vorhabenFor, capacity: capacity, termineAt: termineAt, freeH: freeH, routinenAt: routinenAt, pauseAt: pauseAt, erfasstAt: erfasstAt, notizHtml: notizHtml, dbState: () => dbState, moveBlock: moveBlock, clearPlanBlocks: (T) => { clearPlanBlocks(T); scheduleRender(); } };
 scheduleRender();
 initDb();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Offline-Speicher', e));
