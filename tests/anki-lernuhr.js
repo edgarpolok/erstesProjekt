@@ -106,4 +106,28 @@ L.run(async () => {
   L.expect('sitzt von Hand', (await L.store(p)).themen.h.sitzt, '2026-11-25');
   await L.noHScroll(p, 'Themen Anki');
   await p.context().close();
+
+  // 4) Woche: Anki je Tag (Spalte und Liste), abhaken in der Spalte, „Thema …“ im Wochenmenü
+  seed = { meta: { config: { anki: true, ankiAb: '2026-11-01' } }, themen: { g: { name: 'Strafrecht', eltern: null, reihenfolge: 1 } },
+    tage: { '2026-11-24': { anki: { erledigt: true, zeiten: { g: 25 } } } },
+    bloecke: { b1: { titel: 'Fälle lesen', woche: '2026-11-23', tag: '2026-11-27', status: 'offen', quelle: 'frei', erstellt: 1 } } };
+  p = await L.open(seed, 'sim-2026-11-25-1000', 1280);
+  await L.go(p, 'woche');
+  L.has('Spalte: Anki mit Zeit', await L.text(p, '[data-k=wc-2026-11-24]'), 'Anki0:25 h');
+  L.has('kommender Tag: etwa 30 min', await L.text(p, '[data-k=wc-2026-11-27]'), 'etwa 30 min');
+  await L.click(p, '[data-k=wc-2026-11-25] [data-a=wTick][data-k=a]');
+  L.expect('in der Spalte abgehakt', (await L.store(p)).tage['2026-11-25'].anki.erledigt, true);
+  L.ok('kommender Tag: kein Abhaken', !(await p.$('[data-k=wc-2026-11-27] [data-a=wTick][data-k=a]')));
+  await L.click(p, '[data-a=wMenu][data-id=b1]'); await L.click(p, '[data-a=wThB][data-id=b1]');
+  await L.fill(p, '#thb-b1-q', 'Straf'); await L.click(p, '[data-a=saveThB]');
+  L.expect('Thema aus der Woche', (await L.store(p)).bloecke.b1.thema, 'g');
+  await p.context().close();
+  p = await L.open(seed, 'sim-2026-11-25-1000', 390);
+  await L.go(p, 'woche');
+  L.has('Liste: Anki im Tag', await L.text(p, '[data-k=d-2026-11-24]'), 'Anki');
+  await L.noHScroll(p, 'Woche mit Anki 390 px');
+  await L.go(p, 'heute');
+  L.ok('Heute: Plan als eine Liste', !!(await p.$('.plan > .row')));
+  await L.noHScroll(p, 'Heute ruhige Zeilen 390 px');
+  await p.context().close();
 });

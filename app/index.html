@@ -681,6 +681,28 @@ h1, .serif { font-weight: 600; letter-spacing: -0.01em; }
   @media (hover: hover) { .row:hover, .rtile:hover, .day:hover { box-shadow: 0 1px 2px rgba(60, 40, 20, 0.06), 0 10px 28px rgba(60, 40, 20, 0.09); } }
 }
 .side button[aria-current="page"] { background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 12px rgba(0, 0, 0, 0.05); }
+/* ================= Ruhigere Zeilen (November 2026): der Plan für heute ist eine Liste mit feinen Trennlinien statt einzelner Karten ================= */
+.plan { display: flex; flex-direction: column; background: var(--card); border-radius: 18px; box-shadow: 0 1px 2px rgba(60, 40, 20, 0.05), 0 6px 20px rgba(60, 40, 20, 0.06); overflow: hidden; }
+.plan > .row { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 11px 6px 11px 14px; }
+.plan > .row + .row { border-top: 1px solid var(--line); }
+.plan .row .body { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 1px; }
+.plan .row .body > * { flex: 0 1 auto; min-width: 0; }
+.plan .row .title { order: 1; flex: 1 1 100%; font-size: 15px; font-weight: 500; }
+.plan .row .clock { order: 0; flex: 1 1 100%; }
+.plan .row .meta { order: 2; font-size: 12.5px; }
+.plan .row .gname { order: 3; font-size: 12px; font-weight: 500; }
+.plan .row .play span { background: transparent; }
+.plan .ratebox { margin-left: 50px; }
+.plan .row .switch { margin-left: 38px; font-size: 13px; color: var(--quiet); }
+/* Am Mac: Knöpfe erst beim Darüberfahren (oder wenn das Menü offen ist); am iPhone bleiben sie sichtbar */
+@media (hover: hover) and (min-width: 900px) {
+  .plan .row .top > .play, .plan .row .top > .dots { opacity: 0; transition: opacity 120ms ease; }
+  .plan .row:hover .top > .play, .plan .row:hover .top > .dots, .plan .row:focus-within .top > .play, .plan .row:focus-within .top > .dots, .plan .row .top > .dots[aria-expanded="true"], .plan .row .top > .play[aria-expanded="true"] { opacity: 1; }
+  .plan .row:hover { background: color-mix(in srgb, var(--soft) 45%, transparent); }
+  .plan .seg3 { display: inline-grid; grid-template-columns: repeat(3, auto); justify-content: start; padding: 0; gap: 6px; background: transparent; }
+  .plan .seg3 button { min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
+  .plan .seg3 button[aria-pressed="true"] { border-color: var(--ink); box-shadow: none; }
+}
 </style>
 <div id="app"></div>
 <script>
@@ -1780,6 +1802,15 @@ const ankiName = (k) => (String(k).charAt(0) === '#' ? String(k).slice(1) : (D.t
 const ankiAm = (date) => (cfg().anki && (!isDate(cfg().ankiAb) || date >= cfg().ankiAb)) || !!ankiState(date).erledigt || ankiZeitAt(date) > 0;
 // Frei gehaltene Minuten: nicht an freien Tagen und in Pausen (die Zeile steht dort trotzdem)
 const ankiReserve = (date) => (cfg().anki && ankiAm(date) && !pauseAt(date).frei && capH(date) > 0 ? cfg().ankiMin : 0);
+// Anki abhaken oder (nochmal tippen) zurücknehmen; false, wenn der Tag dafür schon abgeschlossen ist
+function ankiToggle(date) {
+  const on = !ankiState(date).erledigt;
+  if (on && !guardAdd(date)) return false;
+  const tm = timerDoc(); if (on && tm && tm.art === 'a' && String(tm.id).indexOf(date + '~') === 0) stopTimer();
+  patch('tage', date, { anki: { erledigt: on || null, nachgetragen: on && markNach(date) ? true : (on ? null : ankiState(date).nachgetragen || null) } });
+  if (on) pop('anki');
+  return true;
+}
 // Klausurfehler, die noch als Karte in Anki angelegt werden sollen
 function ankiOffen() {
   const out = [];
@@ -2949,7 +2980,7 @@ function viewHeute() {
   if (!(pz.frei || freeDay) || plan || past) {
     left.push('<div class="h2row"><h2 class="h2">' + (past ? (pz.frei ? 'Pause · ' + (pz.frei.name || 'frei') : 'An diesem Tag') : (puffer ? 'Puffertag' : 'Plan für heute')) + '</h2>' + (total ? '<span class="small">' + (past ? 'erfasst: ' : 'heute erfasst: ') + fmtHM(total) + '</span>' : '') + '</div>');
   }
-  left.push(plan);
+  if (plan) left.push('<div class="plan" data-k="plan">' + plan + '</div>');
   left.push(cancelled.map((x) => '<div class="cancelled" data-k="c-' + esc(x.id) + '"><span><s>' + esc(x.titel) + '</s> · ' + (past ? 'fiel aus' : 'fällt heute aus') + '</span><button class="quietbtn" data-a="restoreTermin" data-id="' + esc(x.id) + '">zurückholen</button></div>').join(''));
   if (past) left.push(wdhNachHinweis(t));
   left.push(TF && TF.wo === 'heute' && !past ? terminFormU() : addForm());
@@ -3020,6 +3051,10 @@ function dayItems(d, W) {
       items.push({ k: 'w', title: 'Wiederholung', suffix: (wn ? 'nachgetragen · ' : '') + anz(li.length, 'Thema', 'Themen') + ' · ' + li.reduce((a, x) => a + num(x.min, 0), 0) + ' min' + (d > t ? ' · voraussichtlich' : '') + (over ? ' · ' + over + ' weitere in „Noch offen“' : ''), done: li.every((x) => x.r), date: d, liste: li });
     }
   }
+  if (ankiAm(d)) {
+    const as = ankiState(d); const az = ankiZeitAt(d); const res = ankiReserve(d);
+    items.push({ k: 'a', id: 'anki', title: 'Anki', done: !!as.erledigt, suffix: [as.erledigt && as.nachgetragen ? 'nachgetragen' : '', az ? fmtHM(az) : (res && d >= t && !as.erledigt ? 'etwa ' + res + ' min' : '')].filter((y) => y).join(' · '), date: d });
+  }
   routinenAt(d).forEach((r) => {
     const st = (td.routinen || {})[r.id] || {};
     items.push({ k: 'r', id: r.id, title: r.titel, done: !!st.erledigt, suffix: st.heuteNicht ? (d < t ? 'nicht gemacht' : 'heute nicht') : (st.erledigt && st.nachgetragen ? 'nachgetragen' : ''), muted: !!st.heuteNicht });
@@ -3049,6 +3084,8 @@ function blockMenu(it) {
   return '<div class="wmenu" data-k="wm-' + id + '">' +
     (S.wRen === it.id ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><label class="sr-only" for="w-ren">Neuer Titel</label><input id="w-ren" class="inp grow" data-in="wRen" data-enter="wRenSave" data-id="' + id + '" value="' + esc(fv('wRen')) + '" autocomplete="off"><button class="btn" data-a="wRenSave" data-id="' + id + '">Speichern</button></div>'
       : '<button class="chipbtn" data-a="wRen" data-id="' + id + '">Umbenennen</button>') +
+    (it.wdhB ? '' : S.thB === it.id ? '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><span class="flabel" style="flex:1 1 100%">Thema</span>' + themaSuche('thb-' + id, 'thB') + '<button class="btn" data-a="saveThB" data-id="' + id + '">OK</button></div>'
+      : '<button class="chipbtn" data-a="wThB" data-id="' + id + '">Thema …</button>') +
     (days.length ? '<span class="flabel">Auf anderen Tag legen</span><div class="chips" role="group" aria-label="Auf anderen Tag legen">' + days.map((x) => '<button class="sel" data-a="wMove" data-id="' + id + '" data-d="' + x + '">' + WD[wdOf(x)] + ' ' + fmtDM(x) + '</button>').join('') + '</div>' : '') +
     '<div class="chips"><button class="chipbtn" data-a="wPool" data-id="' + id + '">Zurück in „Noch offen“</button><button class="chipbtn" data-a="wDel" data-id="' + id + '">Löschen</button></div></div>';
 }
@@ -3086,6 +3123,7 @@ function dayCard(d, W) {
   if (expanded) h += items.map(itemHtml).join('') + (d >= t && !pz.frei ? dayAdd(d, W) : '');
   else h += '<button class="collapsed" tabindex="-1" aria-hidden="true" data-a="dayT" data-key="' + key + '" data-open="false">' + items.filter((i) => i.k === 't').map((i) => '<span class="ag' + (i.muted ? ' off' : '') + '"><span class="tm">' + esc(i.time || '') + '</span><span>' + esc(i.title) + '</span></span>').join('') +
     items.filter((i) => i.k === 'w').map((i) => '<span class="ag lern">Wiederholung: ' + esc(i.suffix) + '</span>').join('') +
+    items.filter((i) => i.k === 'a').map((i) => '<span class="ag lern">Anki' + (i.suffix ? ': ' + esc(i.suffix) : '') + '</span>').join('') +
     (items.some((i) => i.k === 'b') ? '<span class="ag lern">Lernen: ' + esc(items.filter((i) => i.k === 'b').map((i) => i.title).join(' · ')) + '</span>' : '') +
     (zi.length ? '<span class="mks">' + zi.map((i) => '<span class="mk' + (i.done ? ' on' : '') + '">' + CHECK_SVG + '</span>').join('') +
     '<em class="' + (dn === zi.length ? 'all' : '') + '">' + (dn === zi.length ? dn + ' erledigt' : dn + ' von ' + zi.length + ' erledigt') + '</em></span>' : '') + '</button>';
@@ -3113,12 +3151,12 @@ function dayCol(d, W) {
   const er = erfasstAt(d);
   const gepl = items.filter((i) => i.k === 'b' && !i.done).reduce((a, i) => a + num(i.std, 0), 0); // Stunden der offenen Blöcke mit Umfang
   // Abhaken direkt in der Spalte: heute und am Tag davor (wie in „Heute“); Wiederholungen werden dort bewertet
-  const kannTick = (i) => d <= t && isOpenDay(d) && !i.nz && i.id && (i.k === 'r' || (i.k === 't' && !(i.muted && !i.done)) || (i.k === 'b' && !i.wdhB));
+  const kannTick = (i) => d <= t && isOpenDay(d) && !i.nz && i.id && (i.k === 'r' || (i.k === 't' && !(i.muted && !i.done)) || (i.k === 'b' && !i.wdhB) || i.k === 'a');
   const grp = (name, ks) => { const li = items.filter((i) => ks.indexOf(i.k) >= 0).map((i) => Object.assign({}, i, { sp: true, tick: kannTick(i), drag: i.k === 'b' && i.edit, date: d })); return li.length ? '<div class="grp"><span class="gl">' + name + '</span>' + li.map(itemHtml).join('') + '</div>' : ''; };
   let h = '<div class="wcol' + (isToday ? ' today' : (d < t ? ' before' : '')) + (pz.frei ? ' pause' : (free ? ' frei' : '')) + '" data-k="wc-' + d + '"' + (d >= t && !pz.frei ? ' data-drop="' + d + '"' : '') + ' role="group" aria-label="' + esc(WDL[wdOf(d)] + ' ' + fmtDM(d) + (isToday ? ', heute' : '')) + '">' +
     '<div class="hd"><b>' + (isToday ? 'Heute' : WD[wdOf(d)]) + '</b><span>' + fmtDM(d) + '</span>' + (zi.length ? '<em class="' + (dn === zi.length ? 'all' : '') + '" title="' + dn + ' von ' + zi.length + ' erledigt">' + dn + '/' + zi.length + '</em>' : '') +
     '<i>' + (er && d <= t ? esc(fmtHM(er)) + ' erfasst' : (gepl && d >= t ? esc(fmtH(gepl * 60)) + ' geplant' : '')) + '</i></div>';
-  h += grp('Termine', ['t']) + grp('Lernen', ['b', 'w']) + grp('Routinen', ['r']);
+  h += grp('Termine', ['t']) + grp('Lernen', ['b', 'w', 'a']) + grp('Routinen', ['r']);
   if (!items.length && !note) h += '<span class="leer">' + (d < t ? 'Nichts eingetragen' : 'Noch frei') + '</span>';
   if (d >= t && !pz.frei && !(TF && TF.wo === 'woche' && TF.tag === d)) h += dayAdd(d, W);
   if (note) h += '<span class="daynote' + (noteOk ? ' ok' : '') + '">' + esc(note) + '</span>';
@@ -3659,7 +3697,7 @@ function tagBlatt(d) {
   // Wöchentliche Termine, die an dem Tag im Voraus ausfallen: stehen durchgestrichen da und lassen sich zurückholen
   const aus = d >= t && !pz.frei ? wochenTermineAm(d).filter((x) => ausfallAm(x, d)) : [];
   const row = (x, off) => terminZeile(d, x, off, 'tag');
-  const lern = dayItems(d, W).filter((i) => i.k === 'b' || i.k === 'w').map((i) => itemHtml(Object.assign({}, i, { edit: false }))).join('');
+  const lern = dayItems(d, W).filter((i) => i.k === 'b' || i.k === 'w' || i.k === 'a').map((i) => itemHtml(Object.assign({}, i, { edit: false }))).join('');
   let note = '';
   if (pz.frei) note = 'Pause · ' + (pz.frei.name || 'frei');
   else if (capH(d) <= 0) note = 'Freier Tag';
@@ -5380,6 +5418,7 @@ const ACT = {
   cancelEdit: () => { S.edit = null; },
   editG: (d) => { F.editG = d.g || null; return 'keep'; },
   saveB: (d) => { const b = D.bloecke[d.id]; if (!b) return; if (!String(F.editTitel || '').trim()) { toast('Der Text darf nicht leer sein.', false); return 'keep'; } renameBlock(d.id, F.editTitel, F.editG === undefined ? b.gebiet || null : F.editG); S.edit = null; },
+  wThB: (d) => { const b = D.bloecke[d.id]; if (!b) return; S.thB = d.id; F.thB = b.thema || ''; F.thBQ = ''; S.wRen = null; },
   thB: (d) => { const b = D.bloecke[d.id]; if (!b) return; S.thB = d.id; F.thB = b.thema || ''; F.thBQ = ''; S.edit = null; S.wvon = null; S.menu = null; },
   saveThB: (d) => { const b = D.bloecke[d.id]; S.thB = null; if (!b || (b.thema || '') === (F.thB || '')) return; undoable(F.thB ? 'Thema: ' + D.themen[F.thB].name : 'Thema entfernt', () => setBlockThema(d.id, F.thB || null)); },
   frageTh: (d) => { const id = S.frage && S.frage.id; S.frage = null; if (id && D.bloecke[id] && d.th && D.themen[d.th]) undoable('Thema: ' + D.themen[d.th].name, () => setBlockThema(id, d.th)); },
@@ -5398,13 +5437,7 @@ const ACT = {
     else startTimer('f', '', 'Freie Lernzeit');
   },
   uhrPause: () => uhrPause(),
-  tAnki: (d) => {
-    const on = !ankiState(d.d).erledigt;
-    if (on && !guardAdd(d.d)) return 'keep';
-    const tm = timerDoc(); if (on && tm && tm.art === 'a') stopTimer();
-    patch('tage', d.d, { anki: { erledigt: on || null, nachgetragen: on && markNach(d.d) ? true : (on ? null : ankiState(d.d).nachgetragen || null) } });
-    if (on) pop('anki');
-  },
+  tAnki: (d) => { if (!ankiToggle(d.d)) return 'keep'; },
   ankiWahl: () => { S.ankiWahl = !S.ankiWahl; F.ankiNeu = ''; },
   ankiStart: (d) => { S.ankiWahl = false; startTimer('a', today() + '~' + d.k, 'Anki · ' + ankiName(d.k)); },
   ankiNeu: () => {
@@ -5493,6 +5526,7 @@ const ACT = {
   wTick: (d) => {
     if (d.k === 't') { const st = ((tag(d.d).termine || {})[d.id]) || {}; if (!st.erledigt && !guardAdd(d.d)) return 'keep'; toggleTermin(d.d, d.id); }
     else if (d.k === 'r') { const st = ((tag(d.d).routinen || {})[d.id]) || {}; if (!st.erledigt && !st.heuteNicht && !guardAdd(d.d)) return 'keep'; toggleRoutine(d.d, d.id); }
+    else if (d.k === 'a') { if (!ankiToggle(d.d)) return 'keep'; }
     else if (d.k === 'b') { const b = D.bloecke[d.id]; if (!b) return 'keep'; const on = b.status !== 'erledigt'; if (on && !guardAdd(b.tag || d.d)) return 'keep'; setBlockDone(d.id, on); if (on) frageDurchNach(d.id); }
     S.wMenu = null;
   },
@@ -5507,7 +5541,7 @@ const ACT = {
     undoable('Eingetragen am ' + WDL[wdOf(d.d)], () => addBlock({ text: txt, date: d.d, std: n > 0 ? Math.max(0.25, Math.round(n * 4) / 4) : null }));
     F.wAddText = ''; F.wAddStd = ''; focusSoon('w-add');
   },
-  wMenu: (d) => { S.wMenu = S.wMenu === d.id ? null : d.id; S.wRen = null; },
+  wMenu: (d) => { S.wMenu = S.wMenu === d.id ? null : d.id; S.wRen = null; S.thB = null; },
   wRen: (d) => { S.wRen = d.id; F.wRen = (D.bloecke[d.id] || {}).titel || ''; focusSoon('w-ren'); },
   wRenSave: (d) => { if (!String(F.wRen || '').trim()) { focusSoon('w-ren'); return 'keep'; } renameBlock(d.id, F.wRen); S.wRen = null; S.wMenu = null; },
   wMove: (d) => { moveBlock(d.id, d.d); S.wMenu = null; },
