@@ -37,11 +37,9 @@ L.run(async () => {
   L.expect('abgeschlossen: Zustand', (await L.store(p)).themen[sid].zustand, 'abgeschlossen');
   await L.click(p, '[data-a=thZ][data-v=aktiv]');
   L.expect('reaktiviert: neu ab morgen', (await L.store(p)).themen[sid].sr, { stufe: 1, faellig: '2026-10-30', letzte: null, bewertung: null });
-  await L.click(p, '[data-a=thOrt][data-v=aus]');
+  await L.click(p, '[data-a=thW]');
   L.expect('Wiederholen aus', await p.evaluate(() => window.__ls.srItems().length), 0);
-  await L.click(p, '[data-a=thOrt][data-v=anki]');
-  L.expect('in Anki: nicht in der App-Wiederholung', await p.evaluate(() => window.__ls.srItems().length), 0);
-  await L.click(p, '[data-a=thOrt][data-v=app]');
+  await L.click(p, '[data-a=thW]');
   L.expect('Wiederholen wieder an', await p.evaluate(() => window.__ls.srItems().length), 1);
 
   // 3) Zusammenlegen in Zivilrecht und rückgängig
