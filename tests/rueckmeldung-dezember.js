@@ -71,30 +71,60 @@ L.run(async () => {
   L.has('kurze Unterbrechung: Runde läuft weiter bis zur Pause', bar, 'Zeit für eine Pause');
   await p.context().close();
 
-  // 4) „Genauer zuordnen?“: Einheiten an einem Oberthema mit Unterthemen
+  // 4) „Genauer zuordnen?“: Einheiten an einem Oberthema mit Unterthemen oder nur an einem Gebiet
+  const blk = (titel, extra) => Object.assign({ titel: titel, woche: '2026-12-14', tag: '2026-12-15', status: 'erledigt', erledigtAm: '2026-12-15', quelle: 'frei', erstellt: 1, gebiet: 'g', wdhArt: 'anki', wiederholen: false }, extra);
   seed = { themen: { g: { name: 'Schwerpunkt', eltern: null, reihenfolge: 1 }, i: { name: 'IPR', eltern: 'g', reihenfolge: 1 }, i1: { name: 'IPR I', eltern: 'i', reihenfolge: 1 },
-    e1: { name: 'Einheit 1', eltern: 'i1', reihenfolge: 1 }, x: { name: 'Blatt', eltern: 'g', reihenfolge: 2 } },
+    e1: { name: 'Einheit 1', eltern: 'i1', reihenfolge: 1 }, x: { name: 'Blatt', eltern: 'g', reihenfolge: 2 }, z: { name: 'Zivilrecht', eltern: null, reihenfolge: 2 } },
   bloecke: {
-    b1: { titel: 'IPR Einheit 2 Fälle', woche: '2026-12-14', tag: '2026-12-16', status: 'erledigt', erledigtAm: '2026-12-16', quelle: 'frei', erstellt: 1, thema: 'i1', gebiet: 'g', wdhArt: 'anki', wiederholen: false },
-    b2: { titel: 'IPR Einheit 1 lesen', woche: '2026-12-14', tag: '2026-12-15', status: 'erledigt', erledigtAm: '2026-12-15', quelle: 'frei', erstellt: 2, thema: 'i1', gebiet: 'g', wdhArt: 'anki', wiederholen: false },
-    b3: { titel: 'Überblick', woche: '2026-12-14', tag: '2026-12-15', status: 'erledigt', erledigtAm: '2026-12-15', quelle: 'frei', erstellt: 3, thema: 'i1', gebiet: 'g', wdhArt: 'anki', wiederholen: false },
-    b4: { titel: 'To-do', woche: '2026-12-14', tag: '2026-12-15', status: 'erledigt', erledigtAm: '2026-12-15', quelle: 'frei', erstellt: 4, thema: 'i1', gebiet: 'g', wdhArt: 'einmalig', wiederholen: false },
-    b5: { titel: 'Blatt 3', woche: '2026-12-14', tag: '2026-12-15', status: 'erledigt', erledigtAm: '2026-12-15', quelle: 'frei', erstellt: 5, thema: 'x', gebiet: 'g', wdhArt: 'anki', wiederholen: false } } };
+    b1: blk('IPR Einheit 2 Fälle', { thema: 'i1', erledigtAm: '2026-12-16', tag: '2026-12-16', erstellt: 1 }),
+    b2: blk('IPR Einheit 1 lesen', { thema: 'i1', erstellt: 2 }),
+    b3: blk('Überblick', { thema: 'i1', erstellt: 3 }),
+    b4: blk('To-do', { thema: 'i1', erstellt: 4, wdhArt: 'einmalig' }),
+    b5: blk('Blatt 3', { thema: 'x', erstellt: 5 }),
+    b6: blk('PÜ Einheit 4', { thema: null, erstellt: 6 }),
+    b7: blk('Nur Zivilrecht', { thema: null, gebiet: 'z', erstellt: 7 }),
+    b8: blk('Alt', { thema: null, erledigtAm: '2026-09-01', tag: '2026-09-01', erstellt: 8 }),
+    b9: blk('Morgen IPR', { thema: null, status: 'offen', erledigtAm: null, tag: '2026-12-18', erstellt: 9 }),
+    b10: blk('Wdh-Einheit ohne Thema', { thema: null, erstellt: 10, wdhArt: 'app', wiederholen: true }) } };
   p = await L.open(seed, 'sim-2026-12-17-1000', 1280);
   await L.go(p, 'themen');
+  await L.click(p, '[data-a=thAllG]');
   let t = await L.text(p, '[aria-label="Genauer zuordnen"]');
-  L.has('Liste „Genauer zuordnen?“', t, 'Genauer zuordnen? · 3');
-  L.hasNot('einmalige Einheit nicht dabei', t, 'To-do');
+  L.has('Liste „Genauer zuordnen?“', t, 'Genauer zuordnen? · 7');
+  L.has('nur Gebiet „Schwerpunkt“ dabei', t, 'PÜ Einheit 4');
+  L.has('nur Gebiet ohne Unterthemen dabei', t, 'Nur Zivilrecht');
+  L.has('offene Einheit dabei', t, 'noch offen');
   L.hasNot('Thema ohne Unterthemen nicht dabei', t, 'Blatt 3');
-  // neues Unterthema anlegen und zuordnen
+  L.hasNot('älter als 60 Tage nicht dabei', t, 'Alt');
+  L.hasNot('Einheit aus dem Eingang nicht doppelt', t, 'Wdh-Einheit');
+  // mehrere Ebenen auf einmal, Vorhandenes („IPR“) wird weiterverwendet
+  await L.fill(p, '#gzn-b6', 'ipr / PÜ / Einheit 4');
+  await L.click(p, '[data-a=gzNeu][data-id=b6]');
+  s = await L.store(p);
+  const pue = Object.keys(s.themen).find((k) => s.themen[k].name === 'PÜ');
+  const e4 = Object.keys(s.themen).find((k) => s.themen[k].name === 'Einheit 4');
+  L.expect('Weg angelegt: IPR (vorhanden) › PÜ › Einheit 4', [pue && s.themen[pue].eltern, e4 && s.themen[e4].eltern, Object.keys(s.themen).filter((k) => s.themen[k].name.toLowerCase() === 'ipr').length], ['i', pue, 1]);
+  L.expect('Einheit hängt an Einheit 4, Gebiet bleibt', [s.bloecke.b6.thema, s.bloecke.b6.gebiet], [e4, 'g']);
+  await L.click(p, '.toast [data-a=undo]');
+  await p.waitForTimeout(200);
+  s = await L.store(p);
+  L.expect('Rückgängig nimmt alle neuen Ebenen und die Zuordnung zurück', [Object.values(s.themen).some((x) => x.name === 'PÜ'), s.bloecke.b6.thema], [false, null]);
+  // ohne Auswahl: neues Unterthema direkt unter dem bisherigen Thema
   await L.fill(p, '#gzn-b1', 'Einheit 2');
   await L.click(p, '[data-a=gzNeu][data-id=b1]');
   s = await L.store(p);
   const neu = Object.keys(s.themen).find((k) => s.themen[k].name === 'Einheit 2');
-  L.ok('Unterthema angelegt unter IPR I', neu && s.themen[neu].eltern === 'i1');
+  L.ok('Unterthema angelegt unter dem gewählten (IPR I)', neu && s.themen[neu].eltern === 'i1');
   L.expect('Einheit hängt am neuen Unterthema', s.bloecke.b1.thema, neu);
   L.ok('Anki-Einheit: kein App-Wiederholungsstand am Thema', !s.themen[neu].sr);
-  L.has('Rückgängig angeboten', await L.toast(p), 'Einheit 2');
+  // mit Auswahl: neues Unterthema unter dem gewählten
+  await p.selectOption('#gz-b9', 'i1'); await p.waitForTimeout(150);
+  L.ok('Feld zeigt, wohin das Neue kommt', (await p.getAttribute('#gzn-b9', 'placeholder')).includes('IPR I'));
+  await L.fill(p, '#gzn-b9', 'Einheit 5');
+  await L.click(p, '[data-a=gzNeu][data-id=b9]');
+  s = await L.store(p);
+  const e5 = Object.keys(s.themen).find((k) => s.themen[k].name === 'Einheit 5');
+  L.expect('unter dem gewählten Unterthema angelegt, offene Einheit zugeordnet', [e5 && s.themen[e5].eltern, s.bloecke.b9.thema, s.bloecke.b9.status], ['i1', e5, 'offen']);
   // vorhandenes Unterthema wählen
   await p.selectOption('#gz-b2', 'e1');
   await L.click(p, '[data-a=gzZu][data-id=b2]');
@@ -103,7 +133,7 @@ L.run(async () => {
   await L.click(p, '[data-a=gzOk][data-id=b3]');
   s = await L.store(p);
   L.expect('passt so: bleibt am Oberthema', [s.bloecke.b3.thema, s.bloecke.b3.genauOk], ['i1', true]);
-  L.ok('Liste leer', !(await p.$('[aria-label="Genauer zuordnen"]')));
+  L.hasNot('„Passt so“ verschwindet aus der Liste', await L.text(p, '[aria-label="Genauer zuordnen"]'), 'Überblick');
   await p.context().close();
 
   p = await L.open(seed, 'sim-2026-12-17-1000', 390);

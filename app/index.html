@@ -4700,43 +4700,65 @@ function thRowHtml(id, depth) {
   if (open) h += kids.map((k) => thRowHtml(k, depth + 1)).join('');
   return h;
 }
-// Genauer zuordnen: erledigte Lerneinheiten, die nur an einem Thema mit Unterthemen hängen (nicht einmalig, nicht „passt so“)
+// Thema, an dem eine Einheit hängt: ihr Thema oder, ohne Thema, ihr Gebiet (wer beim Anlegen nur „Schwerpunkt“ wählt, hat nur das Gebiet)
+const genauBasis = (b) => (b.thema && D.themen[b.thema] ? b.thema : (!b.thema && b.gebiet && D.themen[b.gebiet] ? b.gebiet : null));
+// Genauer zuordnen: offene und in den letzten 60 Tagen erledigte Lerneinheiten, die nur an einem Thema oder Gebiet mit Unterthemen hängen
+// (nicht „passt so“; was im Eingang steht, wird dort zugeordnet)
 function genauListe() {
-  return Object.keys(D.bloecke).map((k) => Object.assign({ id: k }, D.bloecke[k])).filter((b) => b.status === 'erledigt' && !b.wdhVon && !b.genauOk && b.thema && thema(b.thema) && thKids(b.thema).length && blockArt(b) !== 'einmalig').sort(descDate);
+  const ab = addDays(today(), -60); const imEingang = new Set(eingang().map((b) => b.id));
+  return Object.keys(D.bloecke).map((k) => Object.assign({ id: k }, D.bloecke[k])).filter((b) => {
+    if (b.wdhVon || b.genauOk || imEingang.has(b.id)) return false;
+    if (!(b.status === 'offen' || (b.status === 'erledigt' && String(b.erledigtAm || b.tag || '') >= ab))) return false;
+    // nur ein Gebiet: immer; ein Thema: wenn es Unterthemen hat
+    const g = genauBasis(b); return !!g && (!b.thema || thKids(g).length > 0);
+  }).sort((a, b) => (a.status === 'offen') - (b.status === 'offen') || descDate(a, b));
 }
 // Einheit einem Unterthema zuordnen oder dafür ein neues Unterthema anlegen (ein Schritt, ein Rückgängig)
 function genauZuordnen(bid, tid, neuName) {
   const b = D.bloecke[bid]; if (!b) return false;
-  const par = b.thema; let id = tid;
+  const par = tid && D.themen[tid] ? tid : genauBasis(b);
   if (neuName) {
-    if (thDepth(par) >= MAX_TIEFE - 1) return false;
-    const sib = thKids(par); id = uid('th');
-    const neu = { name: neuName, eltern: par, zustand: 'aktiv', reihenfolge: sib.length ? Math.max(...sib.map((x) => num(D.themen[x].reihenfolge, 0))) + 1 : 1, erstellt: nowMs() };
-    undoable('„' + shortName(b.titel) + '“ liegt jetzt in ' + neuName, () => { put('themen', id, neu); moveGenau(bid, id); });
+    // Weg mit „/“ oder „›“: mehrere Ebenen auf einmal; Vorhandenes (gleicher Name auf der Ebene) wird weiterverwendet
+    const teile = String(neuName).split(/\s*[\/›>]\s*/).map((x) => x.trim()).filter(Boolean);
+    if (!teile.length) return false;
+    let p = par; const neu = []; let tiefe = thDepth(par);
+    for (const n of teile) {
+      const da = neu.length ? null : thKids(p).find((k) => String(D.themen[k].name).trim().toLowerCase() === n.toLowerCase());
+      if (da) { p = da; tiefe++; continue; }
+      if (tiefe + 1 > MAX_TIEFE - 1) return false;
+      const sib = neu.length ? [] : thKids(p);
+      const id = uid('th');
+      neu.push([id, { name: n, eltern: p, zustand: 'aktiv', reihenfolge: sib.length ? Math.max(...sib.map((x) => num(D.themen[x].reihenfolge, 0))) + 1 : 1, erstellt: nowMs() }]);
+      p = id; tiefe++;
+    }
+    const ziel = p; const name = teile[teile.length - 1];
+    undoable('„' + shortName(b.titel) + '“ liegt jetzt in ' + name, () => { neu.forEach(([id, x]) => put('themen', id, x)); moveGenau(bid, ziel); });
     return true;
   }
-  const t = thema(id); if (!t) return false;
-  undoable('„' + shortName(b.titel) + '“ liegt jetzt in ' + t.name, () => moveGenau(bid, id));
+  const t = thema(tid); if (!t) return false;
+  undoable('„' + shortName(b.titel) + '“ liegt jetzt in ' + t.name, () => moveGenau(bid, tid));
   return true;
 }
 function moveGenau(bid, tid) {
   const b = D.bloecke[bid]; const t = D.themen[tid];
   // App-Wiederholung: das Unterthema übernimmt den Stand, falls es noch keinen hat
-  if (blockArt(b) === 'app' && !validSr(t.sr)) patch('themen', tid, { sr: validSr((D.themen[b.thema] || {}).sr) ? D.themen[b.thema].sr : srNeu(b.erledigtAm || today()) });
-  patch('bloecke', bid, { thema: tid, gebiet: topOf(tid) });
+  const alt = D.themen[genauBasis(b)] || {};
+  if (b.status === 'erledigt' && blockArt(b) === 'app' && !validSr(t.sr)) patch('themen', tid, { sr: validSr(alt.sr) ? alt.sr : srNeu(b.erledigtAm || today()) });
+  patch('bloecke', bid, { thema: tid, gebiet: topOf(tid), ohneThema: null });
 }
 function genauHtml() {
   const list = genauListe();
   if (!list.length) return '';
-  let h = '<section class="panel" aria-label="Genauer zuordnen"><h2>Genauer zuordnen? · ' + list.length + '</h2><span class="small">Diese Lerneinheiten hängen an einem Thema mit Unterthemen. Ordne sie einem Unterthema zu, leg eines an, oder lass sie, wo sie sind.</span><div class="softbox">';
+  let h = '<section class="panel" aria-label="Genauer zuordnen"><h2>Genauer zuordnen? · ' + list.length + '</h2><span class="small">Diese Lerneinheiten hängen nur an einem Gebiet oder an einem Thema, das Unterthemen hat. Wähl ein Unterthema oder leg ein neues an, auch mehrere Ebenen auf einmal mit „/“ (z. B. Teil / Kapitel / Einheit). Ein neues kommt unter das gewählte. Oder lass sie, wo sie sind.</span><div class="softbox">';
   (TH.allG ? list : list.slice(0, 6)).forEach((b) => {
-    const opts = thDesc(b.thema).filter((x) => effZustand(x) !== 'abgeschlossen').map((x) => ({ id: x, label: thPath(x).slice(thPath(b.thema).length + 1).concat([D.themen[x].name]).join(' › ') }));
+    const basis = genauBasis(b);
+    const opts = thDesc(basis).filter((x) => effZustand(x) !== 'abgeschlossen').map((x) => ({ id: x, label: thPath(x).slice(thPath(basis).length + 1).concat([D.themen[x].name]).join(' › ') }));
     const sel = opts.some((o) => o.id === F['gz_' + b.id]) ? F['gz_' + b.id] : '';
-    const tief = thDepth(b.thema) < MAX_TIEFE - 1;
-    h += '<div class="pitem" style="flex-wrap:wrap" data-k="gz-' + esc(b.id) + '"><div class="body">' + gLine(b.gebiet) + '<span class="t">' + esc(b.titel) + bsp(b) + '</span><span class="small">liegt in ' + esc(thPath(b.thema).concat([D.themen[b.thema].name]).join(' › ')) + (isDate(b.erledigtAm) ? ' · ' + esc(fmtShort(b.erledigtAm)) : '') + '</span></div>' +
+    const unter = sel || basis; const tief = thDepth(unter) < MAX_TIEFE - 1;
+    h += '<div class="pitem" style="flex-wrap:wrap" data-k="gz-' + esc(b.id) + '"><div class="body">' + gLine(b.gebiet) + '<span class="t">' + esc(b.titel) + bsp(b) + '</span><span class="small">liegt in ' + esc(thPath(basis).concat([D.themen[basis].name]).join(' › ')) + (b.status === 'offen' ? ' · noch offen' : isDate(b.erledigtAm) ? ' · ' + esc(fmtShort(b.erledigtAm)) : '') + '</span></div>' +
       '<div style="display:flex;gap:6px;flex:1 1 100%;min-width:0;flex-wrap:wrap;align-items:flex-end"><label class="sr-only" for="gz-' + esc(b.id) + '">Unterthema für ' + esc(b.titel) + '</label><select id="gz-' + esc(b.id) + '" class="inp" style="flex:1 1 180px;min-width:0" data-in="gz_' + esc(b.id) + '" data-v="' + esc(sel) + '"><option value="">Unterthema wählen …</option>' +
       opts.map((o) => '<option value="' + esc(o.id) + '"' + (o.id === sel ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('') + '</select><button class="pull" data-a="gzZu" data-id="' + esc(b.id) + '">Zuordnen</button></div>' +
-      '<div style="display:flex;gap:6px;flex:1 1 100%;min-width:0;flex-wrap:wrap;align-items:flex-end">' + (tief ? '<label class="sr-only" for="gzn-' + esc(b.id) + '">Neues Unterthema für ' + esc(b.titel) + '</label><input id="gzn-' + esc(b.id) + '" class="inp" style="flex:1 1 180px;min-width:0" data-in="gzn_' + esc(b.id) + '" value="' + esc(fv('gzn_' + b.id)) + '" placeholder="Neues Unterthema" data-enter="gzNeu" data-id="' + esc(b.id) + '" autocomplete="off"><button class="pull" data-a="gzNeu" data-id="' + esc(b.id) + '">Anlegen</button>' : '') +
+      '<div style="display:flex;gap:6px;flex:1 1 100%;min-width:0;flex-wrap:wrap;align-items:flex-end">' + (tief ? '<label class="sr-only" for="gzn-' + esc(b.id) + '">Neues Unterthema für ' + esc(b.titel) + '</label><input id="gzn-' + esc(b.id) + '" class="inp" style="flex:1 1 180px;min-width:0" data-in="gzn_' + esc(b.id) + '" value="' + esc(fv('gzn_' + b.id)) + '" placeholder="Neu unter ' + esc(D.themen[unter].name) + '" data-enter="gzNeu" data-id="' + esc(b.id) + '" autocomplete="off"><button class="pull" data-a="gzNeu" data-id="' + esc(b.id) + '">Anlegen</button>' : '<span class="small">Tiefer als vier Ebenen geht es nicht.</span>') +
       '<button class="chipbtn" data-a="gzOk" data-id="' + esc(b.id) + '">Passt so</button></div></div>';
   });
   h += '</div>';
@@ -5013,7 +5035,7 @@ Object.assign(EXTRA_ACT, {
   thAllE: () => { TH.allE = !TH.allE; },
   thAllG: () => { TH.allG = !TH.allG; },
   gzZu: (d) => { const tid = F['gz_' + d.id]; if (!tid || !thema(tid)) { toast('Bitte erst ein Unterthema wählen.', false); return 'keep'; } genauZuordnen(d.id, tid); F['gz_' + d.id] = ''; },
-  gzNeu: (d) => { const n = String(F['gzn_' + d.id] || '').trim(); if (!n) { toast('Bitte einen Namen eintragen.', false); return 'keep'; } if (!genauZuordnen(d.id, null, n)) { toast('Tiefer als vier Ebenen geht es nicht.', false); return 'keep'; } F['gzn_' + d.id] = ''; },
+  gzNeu: (d) => { const n = String(F['gzn_' + d.id] || '').trim(); if (!n) { toast('Bitte einen Namen eintragen.', false); return 'keep'; } const unter = F['gz_' + d.id] && thema(F['gz_' + d.id]) ? F['gz_' + d.id] : null; if (!genauZuordnen(d.id, unter, n)) { toast('Tiefer als vier Ebenen geht es nicht.', false); return 'keep'; } F['gzn_' + d.id] = ''; F['gz_' + d.id] = ''; },
   gzOk: (d) => { const b = D.bloecke[d.id]; if (!b) return; undoable('„' + shortName(b.titel) + '“ bleibt in ' + ((D.themen[b.thema] || {}).name || 'seinem Thema'), () => patch('bloecke', d.id, { genauOk: true })); },
   thAllU: () => { TH.allU = !TH.allU; }
 });
